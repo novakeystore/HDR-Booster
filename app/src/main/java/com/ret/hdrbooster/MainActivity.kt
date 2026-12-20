@@ -249,19 +249,30 @@ private fun HDRBoosterApp() {
                 Text("High-quality re-encode: " + (if (is4k) "4K" else "1080p") + " at fixed 60 FPS. High bitrate minimizes compression loss.", color = Color(0xFFFFB45C), fontSize = 11.sp)
             }
             GoldPanel {
-                Text("◆ Device HDR10 Capability", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("◆ Device Compatibility", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                val deviceSupported = hdrCapability.supported && renderCapability.supported
                 Text(
-                    if (hdrCapability.supported) "HDR10 Main10 encoder detected: ${hdrCapability.codecName}" else "HEVC Main10 encoder unavailable",
-                    color = if (hdrCapability.supported) Gold else Color(0xFFFFB45C),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp
+                    if (deviceSupported) "DEVICE SUPPORTED" else "DEVICES NOT SUPPORTED",
+                    color = if (deviceSupported) Color(0xFF8FE3B0) else Color(0xFFFF6B6B),
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 16.sp
                 )
-                Text(hdrCapability.explanation, color = Color.Gray, fontSize = 11.sp)
-                Divider(color = Color(0xFF3A3020))
-                Text("GPU 10-bit HDR Render Path", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                Text(if (renderCapability.supported) "EGL preflight passed" else "EGL preflight incomplete", color = if (renderCapability.supported) Gold else Color(0xFFFFB45C), fontSize = 12.sp)
-                Text(renderCapability.explanation, color = Color.Gray, fontSize = 10.sp)
-                Text("Conversion is enabled only when the encoder and GPU PQ paths are both available.", color = Color.Gray, fontSize = 10.sp)
+                Text(
+                    if (deviceSupported) "This device supports the HDR10 export requirements."
+                    else "HDR10 export is unavailable on this device. No video will be exported.",
+                    color = Color.Gray,
+                    fontSize = 11.sp
+                )
+                Text(
+                    if (hdrCapability.supported) "HEVC Main10 encoder: Available" else "HEVC Main10 encoder: Not available",
+                    color = if (hdrCapability.supported) Gold else Color(0xFFFF6B6B),
+                    fontSize = 11.sp
+                )
+                Text(
+                    if (renderCapability.supported) "10-bit BT.2020 PQ GPU path: Available" else "10-bit BT.2020 PQ GPU path: Not available",
+                    color = if (renderCapability.supported) Gold else Color(0xFFFF6B6B),
+                    fontSize = 11.sp
+                )
             }
             Button(onClick = {
                 val inputUri = video
