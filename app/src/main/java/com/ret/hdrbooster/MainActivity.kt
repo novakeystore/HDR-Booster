@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HDRBoosterApp() {
     val context = LocalContext.current
+    val hdrCapability = remember { Hdr10CapabilityProbe.findEncoder() }
     var video by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
@@ -204,6 +205,17 @@ private fun HDRBoosterApp() {
                     Text(if (durationMs > 0) "%.1f MB".format(estimatedMb) else "— MB", color = Gold, fontWeight = FontWeight.Bold)
                 }
                 Text("HEVC export is enabled. True SDR-to-HDR10 conversion is still in development.", color = Color.Gray, fontSize = 10.sp)
+            }
+            GoldPanel {
+                Text("◆ Device HDR10 Capability", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    if (hdrCapability.supported) "HDR10 Main10 encoder detected: ${hdrCapability.codecName}" else "HDR10 conversion hardware not fully confirmed",
+                    color = if (hdrCapability.supported) Gold else Color(0xFFFFB45C),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp
+                )
+                Text(hdrCapability.explanation, color = Color.Gray, fontSize = 11.sp)
+                Text("This is a hardware capability check only; it does not mean SDR-to-HDR10 conversion is active yet.", color = Color.Gray, fontSize = 10.sp)
             }
             Button(onClick = { startExport() }, enabled = video != null && !exporting,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
