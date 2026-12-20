@@ -29,6 +29,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.*
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.Brightness
 import com.google.common.collect.ImmutableList
 import java.io.File
 import java.io.FileInputStream
@@ -56,6 +57,7 @@ private fun HDRBoosterApp() {
     var durationMs by remember { mutableLongStateOf(0L) }
     var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
     var bitrate by remember { mutableFloatStateOf(35f) }
+    var brightness by remember { mutableFloatStateOf(0f) }
     var is4k by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf("Select a video to begin") }
     var exporting by remember { mutableStateOf(false) }
@@ -139,6 +141,7 @@ private fun HDRBoosterApp() {
             val w = if (is4k) 3840 else 1920
             val h = if (is4k) 2160 else 1080
             val videoEffects = mutableListOf<androidx.media3.common.Effect>(
+                Brightness(brightness / 100f),
                 Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT)
             )
             val edited = EditedMediaItem.Builder(MediaItem.fromUri(input))
@@ -174,6 +177,13 @@ private fun HDRBoosterApp() {
             }
             GoldPanel {
                 Text("◆ Export Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Brightness Adjustment", color = Color.White)
+                    Text("${brightness.toInt()}%", color = Gold, fontWeight = FontWeight.Bold)
+                }
+                Slider(brightness, { brightness = it }, valueRange = 0f..100f, enabled = !exporting,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
+                Text("0% = Original · 100% = Maximum brightness lift", color = Color.Gray, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ResolutionChoice("4K · 60FPS", is4k, Modifier.weight(1f)) { is4k = true }
                     ResolutionChoice("1080p · 60FPS", !is4k, Modifier.weight(1f)) { is4k = false }
