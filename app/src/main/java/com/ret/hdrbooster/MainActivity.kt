@@ -3,8 +3,6 @@ package com.ret.hdrbooster
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -25,24 +23,11 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.transformer.*
-import androidx.media3.effect.Presentation
-import androidx.media3.effect.Brightness
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
-import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
-import java.io.FileInputStream
-import java.io.IOException
 
 private val Gold = Color(0xFFFFC84A)
 private val DeepGold = Color(0xFFB87812)
@@ -77,11 +62,9 @@ private fun applyHdrPreviewGrade(source: Bitmap, brightnessPercent: Float): Bitm
         val rr = map(r).coerceIn(0f, peak)
         val gg = map(g).coerceIn(0f, peak)
         val bb = map(b).coerceIn(0f, peak)
-        // Convert Rec.709 primaries to BT.2020, then make a viewable SDR monitor preview.
         val r2020 = 0.627404f * rr + 0.329282f * gg + 0.043314f * bb
         val g2020 = 0.069097f * rr + 0.919540f * gg + 0.011361f * bb
         val b2020 = 0.016391f * rr + 0.088013f * gg + 0.895595f * bb
-        // SDR preview mapping only; the export path retains full PQ luminance.
         fun preview(v: Float): Float {
             val normalized = (2f * v / (v + 100f)).coerceIn(0f, 1f)
             return (normalized * (0.65f + 0.35f * (peak / 1000f))).coerceIn(0f, 1f)
@@ -107,7 +90,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(UnstableApi::class)
 @Composable
 private fun HDRBoosterApp() {
     val context = LocalContext.current
@@ -127,25 +109,6 @@ private fun HDRBoosterApp() {
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    val previewPlayer = remember(context) { ExoPlayer.Builder(context).build() }
-    DisposableEffect(previewPlayer) {
-        onDispose { previewPlayer.release() }
-    }
-    LaunchedEffect(video) {
-        val selected = video
-        if (selected != null) {
-            previewPlayer.setMediaItem(MediaItem.fromUri(selected))
-            previewPlayer.setVideoEffects(listOf(Brightness((brightness / 100f).coerceIn(0f, 1f))))
-            previewPlayer.prepare()
-            previewPlayer.playWhenReady = true
-        } else {
-            previewPlayer.stop()
-            previewPlayer.clearMediaItems()
-        }
-    }
-    LaunchedEffect(brightness) {
-        if (video != null) previewPlayer.setVideoEffects(listOf(Brightness((brightness / 100f).coerceIn(0f, 1f))))
-    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         video = uri
@@ -201,17 +164,23 @@ private fun HDRBoosterApp() {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
             }, shape = RoundedCornerShape(18.dp), color = Color(0xFF202020), border = BorderStroke(1.dp, DeepGold)) {
                 Box(contentAlignment = Alignment.Center) {
-                    if (video != null) {
-                        AndroidView(
-                            factory = { viewContext -> PlayerView(viewContext).apply {
-                                player = previewPlayer
-                                useController = true
-                            } },
-                            update = { it.player = previewPlayer },
+                    val still = previewFrame
+                    if (still != null) {
+                        Image(
+                            bitmap = still.asImageBitmap(),
+                            contentDescription = "Selected video thumbnail",
+                            contentScale = ContentScale.Fit,
                             modifier = Modifier.fillMaxSize()
                         )
+                        Surface(
+                            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+                            color = Color(0xCC111111),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("VIDEO SELECTED", color = Gold, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                        }
                     } else {
-                        Text("Opening Video Gallery…", color = Color.White, fontSize = 17.sp)
+                        Text(if (video != null) "Loading video thumbnail…" else "Opening Video Gallery…", color = Color.White, fontSize = 17.sp)
                     }
                 }
             }
