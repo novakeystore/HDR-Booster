@@ -33,6 +33,8 @@ class HdrEncoderMuxer(
     }
 
     fun finish() {
+        check(worker != null) { "Encoder drain has not been started" }
+        session.codec.signalEndOfInputStream()
         worker?.join()
         failure?.let { throw IllegalStateException("HDR encoder/muxer failed", it) }
         check(finished) { "Encoder drain did not finish" }
