@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -27,6 +28,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.*
+import androidx.media3.effect.Presentation
 import com.google.common.collect.ImmutableList
 import java.io.File
 import java.io.FileInputStream
@@ -97,13 +99,7 @@ private fun HDRBoosterApp() {
                 .setVideoMimeType(MimeTypes.VIDEO_H265)
                 .setEncoderFactory(encoderFactory)
                 .addListener(object : Transformer.Listener {
-                    override fun onProgress(transformer: Transformer, progressHolder: ProgressHolder) {
-                        if (progressHolder.progress >= 0) {
-                            progress = progressHolder.progress.coerceIn(0, 100) / 100f
-                            status = "Exporting… ${progressHolder.progress}%"
-                        }
-                    }
-                    override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                    override fun onCompleted(composition: androidx.media3.transformer.Composition, exportResult: ExportResult) {
                         try {
                             val values = ContentValues().apply {
                                 put(MediaStore.Video.Media.DISPLAY_NAME, "HDRBooster_${System.currentTimeMillis()}.mp4")
@@ -133,7 +129,7 @@ private fun HDRBoosterApp() {
                             exporting = false
                         }
                     }
-                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) {
+                    override fun onError(composition: androidx.media3.transformer.Composition, exportResult: ExportResult, exportException: ExportException) {
                         tempFile.delete()
                         exporting = false
                         status = "Export failed: ${exportException.errorCodeName}"
@@ -147,12 +143,8 @@ private fun HDRBoosterApp() {
                 .setFrameRate(60)
                 .setEffects(Effects(ImmutableList.of(), ImmutableList.copyOf(effects)))
                 .build()
-            val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(ImmutableList.of(edited))
-            val composition = Composition.Builder(ImmutableList.of(sequence))
-                .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
-                .build()
-            transformer.start(composition, tempFile.absolutePath)
-            status = "Exporting HEVC · HDR retained only when supported by source and device"
+            transformer.start(edited, tempFile.absolutePath)
+            status = "Exporting HEVC · HDR compatibility depends on source and device"
         } catch (e: Exception) {
             tempFile.delete()
             exporting = false
