@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
 private fun HDRBoosterApp() {
     val context = LocalContext.current
     val hdrCapability = remember { Hdr10CapabilityProbe.findEncoder() }
+    val renderCapability = remember { HdrRenderPreflight.inspect() }
     var video by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
@@ -224,6 +225,10 @@ private fun HDRBoosterApp() {
                 )
                 Text(hdrCapability.explanation, color = Color.Gray, fontSize = 11.sp)
                 Text("This is a hardware capability check only; it does not mean SDR-to-HDR10 conversion is active yet.", color = Color.Gray, fontSize = 10.sp)
+                Divider(color = Color(0xFF3A3020))
+                Text("GPU 10-bit HDR Render Path", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                Text(if (renderCapability.supported) "EGL preflight passed" else "EGL preflight incomplete", color = if (renderCapability.supported) Gold else Color(0xFFFFB45C), fontSize = 12.sp)
+                Text(renderCapability.explanation, color = Color.Gray, fontSize = 10.sp)
             }
             Button(onClick = { startExport() }, enabled = video != null && !exporting,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
