@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
@@ -64,6 +67,9 @@ private fun HDRBoosterApp() {
     var brightness by remember { mutableFloatStateOf(0f) }
     var is4k by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf("Select a video to inspect") }
+    var exporting by remember { mutableStateOf(false) }
+    var exportProgress by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         video = uri
@@ -110,7 +116,7 @@ private fun HDRBoosterApp() {
             GoldPanel {
                 Text("◆ Source Video", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(sourceInfo, color = Gold, fontSize = 12.sp)
-                Text("Input video analysis only. No output is created until genuine pixel-level HDR10 conversion is ready.", color = Color.Gray, fontSize = 10.sp)
+                Text("SDR video is decoded and rendered through the HDR10 GPU pipeline before export.", color = Color.Gray, fontSize = 10.sp)
             }
             GoldPanel {
                 Text("◆ Export Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -153,14 +159,64 @@ private fun HDRBoosterApp() {
                 Text("GPU 10-bit HDR Render Path", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Text(if (renderCapability.supported) "EGL preflight passed" else "EGL preflight incomplete", color = if (renderCapability.supported) Gold else Color(0xFFFFB45C), fontSize = 12.sp)
                 Text(renderCapability.explanation, color = Color.Gray, fontSize = 10.sp)
-                Text("These are hardware checks only. The decoder → GPU → Main10 encoder pipeline is not connected yet.", color = Color.Gray, fontSize = 10.sp)
+                Text("Conversion runs only when both HDR10 encoder and GPU PQ checks pass.", color = Color.Gray, fontSize = 10.sp)
             }
-            Button(onClick = { status = "HDR10 conversion engine is not ready yet" }, enabled = false,
+            Button(onClick = {
+                val inputUri = video
+                if (inputUri != null && !exporting) {
+                    exporting = true
+                    exportProgress = 0f
+                    status = "Starting HDR10 conversion..."
+                    val outFile = File(context.cacheDir, "hdr_booster_" + System.currentTimeMillis() + ".mp4")
+                    val outWidth = if (is4k) 3840 else 1920
+                    val outHeight = if (is4k) 2160 else 1080
+                    scope.launch {
+                        try {
+                            withContext(Dispatchers.IO) {
+                                SdrToHdr10Pipeline.render(
+                                    context, inputUri, outFile, outWidth, outHeight,
+                                    (bitrate * 1_000_000f).toInt(),
+                                    (100f + brightness * 9f).coerceIn(100f, 1000f),
+                                    (brightness / 100f * 2f).coerceIn(0f, 2f)
+                                ) { value -> exportProgress = value }
+                            }
+                            val values = ContentValues().apply {
+                                put(MediaStore.Video.Media.DISPLAY_NAME, "HDR_Booster_" + System.currentTimeMillis() + ".mp4")
+                                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/HDR Booster")
+                                put(MediaStore.Video.Media.IS_PENDING, 1)
+                            }
+                            val destination = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                                ?: error("Could not create Gallery output")
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    context.contentResolver.openOutputStream(destination)?.use { output ->
+                                        outFile.inputStream().use { it.copyTo(output) }
+                                    } ?: error("Could not write Gallery output")
+                                }
+                                context.contentResolver.update(destination, ContentValues().apply {
+                                    put(MediaStore.Video.Media.IS_PENDING, 0)
+                                }, null, null)
+                                status = "HDR10 video saved to Movies/HDR Booster"
+                            } catch (failure: Throwable) {
+                                context.contentResolver.delete(destination, null, null)
+                                throw failure
+                            }
+                        } catch (failure: Throwable) {
+                            status = "HDR10 export failed: " + (failure.message ?: "Unknown error")
+                        } finally {
+                            outFile.delete()
+                            exporting = false
+                        }
+                    }
+                }
+            }, enabled = video != null && !exporting && hdrCapability.supported && renderCapability.supported,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black, disabledContainerColor = Color(0xFF4B3A1B), disabledContentColor = Gold),
                 shape = RoundedCornerShape(18.dp)) {
-                Text("HDR10 ENGINE IN DEVELOPMENT", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (exporting) "CONVERTING HDR10 " + (exportProgress * 100).toInt() + "%" else "CONVERT TO HDR10", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
+            if (exporting) LinearProgressIndicator(progress = { exportProgress }, modifier = Modifier.fillMaxWidth(), color = Gold)
             Text(status, color = Color.LightGray, modifier = Modifier.align(Alignment.CenterHorizontally), fontSize = 13.sp)
         }
     }
