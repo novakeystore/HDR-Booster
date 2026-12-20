@@ -70,7 +70,7 @@ private fun applyHdrPreviewGrade(source: Bitmap, brightnessPercent: Float): Bitm
         val r = decode709(android.graphics.Color.red(p) / 255f) * 100f * exposure
         val g = decode709(android.graphics.Color.green(p) / 255f) * 100f * exposure
         val b = decode709(android.graphics.Color.blue(p) / 255f) * 100f * exposure
-        fun map(v: Float): Float = peak * v / (v + (peak - 100f)).coerceAtLeast(0.0001f)
+        fun map(v: Float): Float = v + (peak - 100f) * (v * v / (v * v + 10000f))
         val rr = map(r).coerceIn(0f, peak)
         val gg = map(g).coerceIn(0f, peak)
         val bb = map(b).coerceIn(0f, peak)
@@ -80,7 +80,7 @@ private fun applyHdrPreviewGrade(source: Bitmap, brightnessPercent: Float): Bitm
         val b2020 = 0.016391f * rr + 0.088013f * gg + 0.895595f * bb
         // SDR preview mapping only; the export path retains full PQ luminance.
         fun preview(v: Float): Float {
-            val normalized = (v / peak).coerceIn(0f, 1f)
+            val normalized = (2f * v / (v + 100f)).coerceIn(0f, 1f)
             return (normalized * (0.65f + 0.35f * (peak / 1000f))).coerceIn(0f, 1f)
         }
         pixels[i] = android.graphics.Color.argb(
