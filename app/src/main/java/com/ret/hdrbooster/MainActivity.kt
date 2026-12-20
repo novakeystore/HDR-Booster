@@ -83,7 +83,7 @@ private fun HDRBoosterApp() {
                 durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 previewFrame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 sourceInfo = SourceVideoAnalyzer.inspect(context, uri)?.description ?: "Could not inspect video track"
-                status = "Video selected · HDR10 conversion engine is being developed"
+                status = "Video selected · ready for HDR10 capability check"
             } catch (_: Exception) {
                 sourceInfo = "Could not inspect source video"
                 status = "Could not read this video"
@@ -116,7 +116,7 @@ private fun HDRBoosterApp() {
             GoldPanel {
                 Text("◆ Source Video", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(sourceInfo, color = Gold, fontSize = 12.sp)
-                Text("SDR video is decoded and rendered through the HDR10 GPU pipeline before export.", color = Color.Gray, fontSize = 10.sp)
+                Text("SDR frames are converted to BT.2020 PQ and encoded as HEVC Main10.", color = Color.Gray, fontSize = 10.sp)
             }
             GoldPanel {
                 Text("◆ Export Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -144,12 +144,12 @@ private fun HDRBoosterApp() {
                     Text("Estimated File Size", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(if (durationMs > 0) "%.1f MB".format(estimatedMb) else "— MB", color = Gold, fontWeight = FontWeight.Bold)
                 }
-                Text("Export is temporarily locked to prevent a normal HEVC file being mislabeled as HDR10.", color = Color(0xFFFFB45C), fontSize = 11.sp)
+                Text("Export requires a compatible HEVC Main10 encoder and 10-bit BT.2020 PQ GPU path.", color = Color(0xFFFFB45C), fontSize = 11.sp)
             }
             GoldPanel {
                 Text("◆ Device HDR10 Capability", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (hdrCapability.supported) "HDR10 Main10 encoder detected: ${hdrCapability.codecName}" else "HDR10 conversion hardware not fully confirmed",
+                    if (hdrCapability.supported) "HDR10 Main10 encoder detected: ${hdrCapability.codecName}" else "HEVC Main10 encoder unavailable",
                     color = if (hdrCapability.supported) Gold else Color(0xFFFFB45C),
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp
@@ -159,14 +159,14 @@ private fun HDRBoosterApp() {
                 Text("GPU 10-bit HDR Render Path", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 Text(if (renderCapability.supported) "EGL preflight passed" else "EGL preflight incomplete", color = if (renderCapability.supported) Gold else Color(0xFFFFB45C), fontSize = 12.sp)
                 Text(renderCapability.explanation, color = Color.Gray, fontSize = 10.sp)
-                Text("Conversion runs only when both HDR10 encoder and GPU PQ checks pass.", color = Color.Gray, fontSize = 10.sp)
+                Text("Conversion is enabled only when the encoder and GPU PQ paths are both available.", color = Color.Gray, fontSize = 10.sp)
             }
             Button(onClick = {
                 val inputUri = video
                 if (inputUri != null && !exporting) {
                     exporting = true
                     exportProgress = 0f
-                    status = "Starting HDR10 conversion..."
+                    status = "Starting SDR → HDR10 conversion..."
                     val outFile = File(context.cacheDir, "hdr_booster_" + System.currentTimeMillis() + ".mp4")
                     val outWidth = if (is4k) 3840 else 1920
                     val outHeight = if (is4k) 2160 else 1080
