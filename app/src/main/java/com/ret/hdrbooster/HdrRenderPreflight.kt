@@ -35,16 +35,16 @@ object HdrRenderPreflight {
         }
         try {
             val extensions = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty()
-            val es3 = versions[0] >= 1
-            val bt2020 = extensions.contains("EGL_EXT_gl_colorspace_bt2020_pq") ||
-                extensions.contains("EGL_EXT_gl_colorspace_bt2020_linear")
+            // EGL version is not the OpenGL ES version. The config query below
+            // explicitly requests an ES3-renderable 10-bit window config.
             val tenBit = hasTenBitConfig(display)
+            val bt2020Pq = extensions.split(' ').contains("EGL_EXT_gl_colorspace_bt2020_pq")
             val explanation = when {
-                !bt2020 -> "EGL BT.2020/PQ colorspace extension not advertised"
-                !tenBit -> "No 10-bit EGL window config found"
-                else -> "EGL advertises 10-bit config and BT.2020 colorspace support"
+                !bt2020Pq -> "EGL_EXT_gl_colorspace_bt2020_pq is not advertised by this device"
+                !tenBit -> "No 10-bit EGL window config with OpenGL ES 3 rendering found"
+                else -> "10-bit OpenGL ES 3 config and BT.2020 PQ colorspace are available"
             }
-            return HdrRenderCapability(es3, bt2020, tenBit, explanation)
+            return HdrRenderCapability(tenBit, bt2020Pq, tenBit, explanation)
         } finally {
             EGL14.eglTerminate(display)
         }
