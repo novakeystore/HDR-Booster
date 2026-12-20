@@ -49,9 +49,11 @@ object SdrToHdr10Pipeline {
             muxer = HdrEncoderMuxer(context, input, encoder, output.absolutePath)
             muxer.start()
             val decoded = HdrSurfaceDecoder.decode(context, input, renderer, onProgress)
+            check(decoded.decodedFrames > 0) { "Decoder produced no video frames" }
             muxer.finish()
             val validation = Hdr10OutputValidator.inspect(output)
             check(validation.valid) { validation.message }
+            check(output.length() > 0L) { "HDR10 output file is empty" }
             return Hdr10PipelineResult(output, decoded.decodedFrames, decoded.durationUs, validation)
         } catch (error: Throwable) {
             try { output.delete() } catch (_: Exception) { }
