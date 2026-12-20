@@ -63,6 +63,8 @@ private fun HDRBoosterApp() {
     var durationMs by remember { mutableLongStateOf(0L) }
     var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
     var sourceInfo by remember { mutableStateOf("Source video properties not inspected") }
+    var sourceWidth by remember { mutableIntStateOf(0) }
+    var sourceFps by remember { mutableIntStateOf(0) }
     var bitrate by remember { mutableFloatStateOf(35f) }
     var brightness by remember { mutableFloatStateOf(0f) }
     var is4k by remember { mutableStateOf(true) }
@@ -82,7 +84,14 @@ private fun HDRBoosterApp() {
                 retriever.setDataSource(context, uri)
                 durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 previewFrame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
-                sourceInfo = SourceVideoAnalyzer.inspect(context, uri)?.description ?: "Could not inspect video track"
+                val inspected = SourceVideoAnalyzer.inspect(context, uri)
+                sourceInfo = inspected?.description ?: "Could not inspect video track"
+                if (inspected != null) {
+                    sourceWidth = inspected.width
+                    sourceFps = inspected.frameRate ?: 0
+                    is4k = inspected.width >= 3000
+                    bitrate = if (inspected.width >= 3000) 65f else 28f
+                }
                 status = "Video selected · ready for HDR10 capability check"
             } catch (_: Exception) {
                 sourceInfo = "Could not inspect source video"
@@ -116,6 +125,7 @@ private fun HDRBoosterApp() {
             GoldPanel {
                 Text("◆ Source Video", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(sourceInfo, color = Gold, fontSize = 12.sp)
+                if (sourceFps == 60) Text("Native 60 FPS source detected · output remains 60 FPS.", color = Color(0xFF8FE3B0), fontSize = 11.sp)
                 Text("SDR frames are converted to BT.2020 PQ and encoded as HEVC Main10.", color = Color.Gray, fontSize = 10.sp)
             }
             GoldPanel {
@@ -126,7 +136,8 @@ private fun HDRBoosterApp() {
                 }
                 Slider(brightness, { brightness = it }, valueRange = 0f..100f,
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
-                Text("0% = Original · 100% = Maximum brightness lift", color = Color.Gray, fontSize = 10.sp)
+                Text("0% = Original · Higher values increase HDR highlight brightness", color = Color.Gray, fontSize = 10.sp)
+                Text("Quality priority: source 4K stays 4K; source 1080p stays 1080p by default. 60 FPS output.", color = Gold, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ResolutionChoice("4K · 60FPS", is4k, Modifier.weight(1f)) { is4k = true }
                     ResolutionChoice("1080p · 60FPS", !is4k, Modifier.weight(1f)) { is4k = false }
@@ -144,7 +155,7 @@ private fun HDRBoosterApp() {
                     Text("Estimated File Size", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(if (durationMs > 0) "%.1f MB".format(estimatedMb) else "— MB", color = Gold, fontWeight = FontWeight.Bold)
                 }
-                Text("Export requires a compatible HEVC Main10 encoder and 10-bit BT.2020 PQ GPU path.", color = Color(0xFFFFB45C), fontSize = 11.sp)
+                Text("High-quality re-encode: " + (if (is4k) "4K" else "1080p") + " at fixed 60 FPS. High bitrate minimizes compression loss.", color = Color(0xFFFFB45C), fontSize = 11.sp)
             }
             GoldPanel {
                 Text("◆ Device HDR10 Capability", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -166,10 +177,13 @@ private fun HDRBoosterApp() {
                 if (inputUri != null && !exporting) {
                     exporting = true
                     exportProgress = 0f
-                    status = "Starting SDR → HDR10 conversion..."
+                    status = "Starting high-quality SDR → HDR10 conversion at 60 FPS..."
                     val outFile = File(context.cacheDir, "hdr_booster_" + System.currentTimeMillis() + ".mp4")
                     val outWidth = if (is4k) 3840 else 1920
                     val outHeight = if (is4k) 2160 else 1080
+                    require(sourceWidth == 0 || (is4k && sourceWidth >= 3000) || (!is4k && sourceWidth < 3000)) {
+                        "Choose the source-matching resolution to avoid unnecessary upscaling or downscaling."
+                    }
                     scope.launch {
                         try {
                             withContext(Dispatchers.IO) {
