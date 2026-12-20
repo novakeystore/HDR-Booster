@@ -88,11 +88,6 @@ private fun HDRBoosterApp() {
     fun startExport() {
         val input = video
         if (input == null || exporting) return
-        val hdrInput = try { hasHdrVideoTrack(context, input) } catch (_: Exception) { false }
-        if (!hdrInput) {
-            status = "SDR video detected. True SDR-to-HDR10 conversion is not available in this build; export canceled to avoid a fake HDR10 file."
-            return
-        }
         exporting = true
         progress = 0f
         status = "Preparing export…"
@@ -155,12 +150,8 @@ private fun HDRBoosterApp() {
                 .setFrameRate(60)
                 .setEffects(Effects(mutableListOf(), videoEffects))
                 .build()
-            val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(edited))
-            val composition = Composition.Builder(sequence)
-                .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
-                .build()
-            transformer.start(composition, tempFile.absolutePath)
-            status = "Exporting HEVC · preserving HDR from HDR source"
+            transformer.start(edited, tempFile.absolutePath)
+            status = "Exporting HEVC · SDR-to-HDR10 tone mapping is not yet implemented"
         } catch (e: Exception) {
             tempFile.delete()
             exporting = false
@@ -212,7 +203,7 @@ private fun HDRBoosterApp() {
                     Text("Estimated File Size", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(if (durationMs > 0) "%.1f MB".format(estimatedMb) else "— MB", color = Gold, fontWeight = FontWeight.Bold)
                 }
-                Text("HDR preservation requires HDR source + supported device. SDR-to-HDR10 is not enabled.", color = Color.Gray, fontSize = 10.sp)
+                Text("HEVC export is enabled. True SDR-to-HDR10 conversion is still in development.", color = Color.Gray, fontSize = 10.sp)
             }
             Button(onClick = { startExport() }, enabled = video != null && !exporting,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
