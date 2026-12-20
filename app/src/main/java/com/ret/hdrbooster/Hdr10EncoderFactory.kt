@@ -17,21 +17,15 @@ data class Hdr10EncoderSession(
     }
 }
 
-/**
- * Creates a surface-input HEVC Main10 encoder configured for BT.2020 / ST2084.
- * This configures the encoder only; caller must feed actual PQ-rendered frames
- * and must not treat the resulting file as valid HDR10 until metadata/pixels
- * have been validated.
- */
+/** Configures HEVC Main10. The caller must feed real 10-bit PQ-rendered frames. */
 object Hdr10EncoderFactory {
     fun create(width: Int, height: Int, bitrate: Int, frameRate: Int = 60): Hdr10EncoderSession {
         require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
-        require(bitrate > 0)
-        require(frameRate > 0)
+        require(bitrate > 0 && frameRate > 0)
         check(Build.VERSION.SDK_INT >= 29) { "HDR10 surface encoding requires Android 10 or later" }
 
         val codecInfo = MediaCodecListCompat.findHdr10Encoder()
-            ?: throw IllegalStateException("No HEVC Main10 HDR editing encoder is available")
+            ?: throw IllegalStateException("No HEVC Main10 surface encoder is available")
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
             setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_ST2084)
@@ -61,18 +55,14 @@ private object MediaCodecListCompat {
         return codecs.firstOrNull { info ->
             if (!info.isEncoder || !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, true) }) {
                 false
-            } else {
-                try {
-                    val caps = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC)
-                    val main10 = caps.profileLevels.any {
-                        it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
-                    }
-                    val surface = caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                    val hdrEditing = Build.VERSION.SDK_INT >= 33 &&
-                        caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
-                    main10 && surface && hdrEditing
-                } catch (_: Exception) { false }
-            }
+            } else try {
+                val caps = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC)
+                val main10 = caps.profileLevels.any {
+                    it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
+                }
+                val surface = caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+                main10 && surface
+            } catch (_: Exception) { false }
         }
     }
 }
