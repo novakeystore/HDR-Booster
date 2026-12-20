@@ -5,9 +5,9 @@ import android.media.MediaCodecList
 import android.os.Build
 
 /**
- * Runtime gate for a genuine SDR -> HDR10 surface pipeline.
- * This does not perform conversion; it prevents the app from assuming that
- * an HEVC encoder automatically supports 10-bit HDR output.
+ * Checks the capabilities actually required by this pipeline:
+ * HEVC Main10 profile and surface input. FEATURE_HdrEditing is informational;
+ * this app supplies PQ pixels and HDR metadata itself.
  */
 data class Hdr10EncoderCapability(
     val codecName: String?,
@@ -28,25 +28,22 @@ object Hdr10CapabilityProbe {
             val main10 = caps.profileLevels.any {
                 it.profile == MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
             }
-            val surface = caps.colorFormats.contains(
-                MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface
-            )
-            val hdrEditing = Build.VERSION.SDK_INT >= 33 &&
-                try {
-                    caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
-                } catch (_: Exception) { false }
+            val surface = caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            val hdrEditing = Build.VERSION.SDK_INT >= 33 && try {
+                caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
+            } catch (_: Exception) { false }
 
-            if (main10 && surface && hdrEditing) {
+            if (main10 && surface) {
                 return Hdr10EncoderCapability(
-                    codec.name, true, true, true, true,
-                    "HEVC Main10 HDR10 + surface input + HDR editing are advertised."
+                    codec.name, true, hdrEditing, true, true,
+                    "HEVC Main10 + surface input available. HDR pixels and static metadata are supplied by HDR Booster."
                 )
             }
         }
 
         return Hdr10EncoderCapability(
             null, false, false, false, false,
-            "No HEVC encoder advertises all required HDR10 editing capabilities on this device."
+            "This device does not advertise a HEVC Main10 encoder with surface input."
         )
     }
 }
