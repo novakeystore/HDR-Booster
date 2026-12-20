@@ -84,10 +84,12 @@ object HdrSurfaceDecoder {
                 if (outputIndex >= 0) {
                     val render = info.size > 0
                     val ptsNs = info.presentationTimeUs * 1_000L
-                    decoder.releaseOutputBuffer(outputIndex, render)
-                    if (render) {
-                        val latch = CountDownLatch(1)
+                    val latch = if (render) CountDownLatch(1) else null
+                    if (latch != null) {
                         renderer.decoderSurfaceTexture.setOnFrameAvailableListener { latch.countDown() }
+                    }
+                    decoder.releaseOutputBuffer(outputIndex, render)
+                    if (latch != null) {
                         check(latch.await(2, TimeUnit.SECONDS)) { "Timed out waiting for decoded video frame" }
                         renderer.renderLatestFrame(ptsNs)
                         frames++
