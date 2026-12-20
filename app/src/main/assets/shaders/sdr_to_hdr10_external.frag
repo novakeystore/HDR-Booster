@@ -37,8 +37,11 @@ void main() {
     float peak = clamp(uPeakLuminanceNits, 100.0, 1000.0);
     float exposure = exp2(clamp(uExposure, -2.0, 2.0));
     vec3 sourceNits = linear709 * (100.0 * exposure);
-    vec3 mappedNits = peak * sourceNits /
-        max(sourceNits + vec3(peak - 100.0), vec3(0.0001));
+    // Preserve the 100-nit SDR reference white at 0% adjustment, then
+    // smoothly lift highlight luminance as the selected HDR peak increases.
+    vec3 mappedNits = sourceNits +
+        (peak - 100.0) * (sourceNits * sourceNits) /
+        (sourceNits * sourceNits + vec3(10000.0));
     vec3 linear2020 = max(REC709_TO_BT2020 * clamp(mappedNits, 0.0, peak), vec3(0.0));
     outColor = vec4(encodePq(linear2020), 1.0);
 }
