@@ -7,6 +7,8 @@ uniform float uBrightness;
 in vec2 vTexCoord;
 out vec4 outColor;
 
+// GLSL matrices are column-major. These columns produce the standard
+// Rec.709 linear RGB -> Rec.2020 linear RGB transform when multiplied.
 const mat3 REC709_TO_BT2020 = mat3(
     0.6274040, 0.0690970, 0.0163916,
     0.3292820, 0.9195400, 0.0880132,
@@ -14,9 +16,9 @@ const mat3 REC709_TO_BT2020 = mat3(
 );
 
 vec3 decodeBt709(vec3 encoded) {
-    return mix(encoded / 4.5,
-               pow((encoded + 0.099) / 1.099, vec3(1.0 / 0.45)),
-               step(vec3(0.081), encoded));
+    vec3 low = encoded / 4.5;
+    vec3 high = pow(max((encoded + 0.099) / 1.099, vec3(0.0)), vec3(1.0 / 0.45));
+    return mix(low, high, step(vec3(0.081), encoded));
 }
 
 vec3 encodePq(vec3 nits) {
@@ -31,21 +33,20 @@ vec3 encodePq(vec3 nits) {
 }
 
 void main() {
-    vec3 sdr = texture(uInput, vTexCoord).rgb;
-    vec3 linear709 = decodeBt709(clamp(sdr, 0.0, 1.0));
+    vec3 sdr = clamp(texture(uInput, vTexCoord).rgb, 0.0, 1.0);
+    vec3 linear709 = decodeBt709(sdr);
 
-    // SDR reference white is treated as 100 nits. Brightness is an
-    // exposure multiplier; peak luminance controls the output highlight range.
+    // SDR diffuse white is referenced to 100 nits. The exposure control
+    // changes scene luminance; peak sets the asymptotic HDR highlight limit.
     float peak = clamp(uPeakLuminanceNits, 100.0, 1000.0);
     float exposure = exp2(clamp(uBrightness, -2.0, 2.0));
-    vec3 sceneNits = linear709 * 100.0 * exposure;
+    vec3 sourceNits = linear709 * (100.0 * exposure);
 
-    // Soft shoulder maps the brightest SDR values into the requested HDR peak.
-    float shoulder = max(peak - 100.0, 1.0);
-    sceneNits = sceneNits * (1.0 + sceneNits / (shoulder * shoulder)) /
-                (1.0 + sceneNits / shoulder);
-    sceneNits = clamp(sceneNits, 0.0, peak);
+    // A monotonic highlight shoulder preserves 100-nit reference white
+    // at neutral exposure and approaches the selected peak without a hard clip.
+    vec3 mappedNits = peak * sourceNits / max(sourceNits + vec3(peak - 100.0), vec3(0.0001));
+    mappedNits = clamp(mappedNits, 0.0, peak);
 
-    vec3 linear2020 = REC709_TO_BT2020 * sceneNits;
+    vec3 linear2020 = max(REC709_TO_BT2020 * mappedNits, vec3(0.0));
     outColor = vec4(encodePq(linear2020), 1.0);
 }
