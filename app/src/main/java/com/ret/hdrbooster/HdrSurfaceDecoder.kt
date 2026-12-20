@@ -6,6 +6,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
 import android.os.SystemClock
+import android.os.Handler
+import android.os.Looper
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -86,7 +88,7 @@ object HdrSurfaceDecoder {
                     val ptsNs = info.presentationTimeUs * 1_000L
                     val latch = if (render) CountDownLatch(1) else null
                     if (latch != null) {
-                        renderer.decoderSurfaceTexture.setOnFrameAvailableListener { latch.countDown() }
+                        renderer.decoderSurfaceTexture.setOnFrameAvailableListener({ latch.countDown() }, Handler(Looper.getMainLooper()))
                     }
                     decoder.releaseOutputBuffer(outputIndex, render)
                     if (latch != null) {
