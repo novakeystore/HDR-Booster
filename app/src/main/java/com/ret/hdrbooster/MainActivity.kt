@@ -25,6 +25,8 @@ import kotlinx.coroutines.withContext
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.LocalContext
@@ -44,6 +46,55 @@ private val DeepGold = Color(0xFFB87812)
 private val Panel = Color(0xFF151515)
 private val Ink = Color(0xFF050505)
 
+/**
+ * SDR-display preview of the same Rec.709 -> BT.2020 luminance mapping used by
+ * sdr_to_hdr10_external.frag. The final display preview is tone-mapped to SDR;
+ * exported pixels are encoded as PQ by the GPU shader.
+ */
+private fun applyHdrPreviewGrade(source: Bitmap, brightnessPercent: Float): Bitmap {
+    val width = source.width
+    val height = source.height
+    val pixels = IntArray(width * height)
+    source.getPixels(pixels, 0, width, 0, 0, width, height)
+    val peak = (100f + brightnessPercent * 9f).coerceIn(100f, 1000f)
+    val exposure = Math.pow(2.0, (brightnessPercent / 100f * 2f).coerceIn(0f, 2f).toDouble()).toFloat()
+    fun decode709(v: Float): Float =
+        if (v < 0.081f) v / 4.5f else Math.pow(((v + 0.099f) / 1.099f).coerceAtLeast(0f).toDouble(), 1.0 / 0.45).toFloat()
+    fun encodeSrgb(v: Float): Int {
+        val x = v.coerceIn(0f, 1f)
+        val encoded = if (x <= 0.0031308f) 12.92f * x else 1.055f * Math.pow(x.toDouble(), 1.0 / 2.4).toFloat() - 0.055f
+        return (encoded * 255f + 0.5f).toInt().coerceIn(0, 255)
+    }
+    for (i in pixels.indices) {
+        val p = pixels[i]
+        val r = decode709(android.graphics.Color.red(p) / 255f) * 100f * exposure
+        val g = decode709(android.graphics.Color.green(p) / 255f) * 100f * exposure
+        val b = decode709(android.graphics.Color.blue(p) / 255f) * 100f * exposure
+        fun map(v: Float): Float = peak * v / (v + (peak - 100f)).coerceAtLeast(0.0001f)
+        val rr = map(r).coerceIn(0f, peak)
+        val gg = map(g).coerceIn(0f, peak)
+        val bb = map(b).coerceIn(0f, peak)
+        // Convert Rec.709 primaries to BT.2020, then make a viewable SDR monitor preview.
+        val r2020 = 0.627404f * rr + 0.329282f * gg + 0.043314f * bb
+        val g2020 = 0.069097f * rr + 0.919540f * gg + 0.011361f * bb
+        val b2020 = 0.016391f * rr + 0.088013f * gg + 0.895595f * bb
+        // SDR preview mapping only; the export path retains full PQ luminance.
+        fun preview(v: Float): Float {
+            val normalized = (v / peak).coerceIn(0f, 1f)
+            return (normalized * (0.65f + 0.35f * (peak / 1000f))).coerceIn(0f, 1f)
+        }
+        pixels[i] = android.graphics.Color.argb(
+            android.graphics.Color.alpha(p),
+            encodeSrgb(preview(r2020)),
+            encodeSrgb(preview(g2020)),
+            encodeSrgb(preview(b2020))
+        )
+    }
+    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+        it.setPixels(pixels, 0, width, 0, 0, width, height)
+    }
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,6 +113,7 @@ private fun HDRBoosterApp() {
     var video by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
+    var sourcePreviewFrame by remember { mutableStateOf<Bitmap?>(null) }
     var sourceInfo by remember { mutableStateOf("Source video properties not inspected") }
     var sourceWidth by remember { mutableIntStateOf(0) }
     var sourceFps by remember { mutableIntStateOf(0) }
@@ -76,6 +128,7 @@ private fun HDRBoosterApp() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         video = uri
         previewFrame = null
+        sourcePreviewFrame = null
         sourceInfo = "Inspecting source video…"
         durationMs = 0L
         if (uri != null) {
@@ -83,7 +136,8 @@ private fun HDRBoosterApp() {
             try {
                 retriever.setDataSource(context, uri)
                 durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-                previewFrame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                sourcePreviewFrame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                previewFrame = sourcePreviewFrame
                 val inspected = SourceVideoAnalyzer.inspect(context, uri)
                 sourceInfo = inspected?.description ?: "Could not inspect video track"
                 if (inspected != null) {
@@ -98,6 +152,14 @@ private fun HDRBoosterApp() {
                 status = "Could not read this video"
             } finally { retriever.release() }
         } else status = "No video selected"
+    }
+    LaunchedEffect(sourcePreviewFrame, brightness) {
+        val source = sourcePreviewFrame
+        if (source != null) {
+            previewFrame = withContext(Dispatchers.Default) {
+                applyHdrPreviewGrade(source, brightness)
+            }
+        }
     }
     LaunchedEffect(Unit) {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
@@ -136,7 +198,7 @@ private fun HDRBoosterApp() {
                 }
                 Slider(brightness, { brightness = it }, valueRange = 0f..100f,
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
-                Text("0% = Original · Higher values increase HDR highlight brightness", color = Color.Gray, fontSize = 10.sp)
+                Text("Preview updates live with the same HDR brightness and exposure values used for export.", color = Color.Gray, fontSize = 10.sp)
                 Text("Quality priority: source 4K stays 4K; source 1080p stays 1080p by default. 60 FPS output.", color = Gold, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ResolutionChoice("4K · 60FPS", is4k, Modifier.weight(1f)) { is4k = true }
