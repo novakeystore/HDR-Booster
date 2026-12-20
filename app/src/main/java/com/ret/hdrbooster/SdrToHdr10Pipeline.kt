@@ -33,7 +33,7 @@ object SdrToHdr10Pipeline {
             "This device does not expose the required 10-bit BT.2020 PQ EGL path"
         }
 
-        val shader = HdrShaderSource.loadSdrToHdr10(context)
+        val shader = HdrExternalShader.load(context)
         val encoder = Hdr10EncoderFactory.create(width, height, bitrate, 60)
         var renderer: HdrEglSurfaceRenderer? = null
         var muxer: HdrEncoderMuxer? = null
