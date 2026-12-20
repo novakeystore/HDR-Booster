@@ -3,12 +3,9 @@ package com.ret.hdrbooster
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLDisplay
-import android.opengl.EGL10
 import android.opengl.GLES30
-import android.opengl.GLSurfaceView
 import android.content.Context
 import java.io.BufferedReader
-import java.io.InputStreamReader
 
 /**
  * EGL preflight for the future 10-bit HDR render path.
