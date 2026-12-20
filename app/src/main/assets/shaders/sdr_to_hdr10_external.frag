@@ -8,10 +8,11 @@ uniform float uExposure;
 in vec2 vTexCoord;
 out vec4 outColor;
 
+// GLSL mat3 constructors are column-major.
 const mat3 REC709_TO_BT2020 = mat3(
-    0.6274040, 0.0690970, 0.0163916,
-    0.3292820, 0.9195400, 0.0880132,
-    0.0433136, 0.0113612, 0.8955950
+    0.6274040, 0.3292820, 0.0433136,
+    0.0690970, 0.9195400, 0.0113612,
+    0.0163916, 0.0880132, 0.8955950
 );
 
 vec3 decodeBt709(vec3 encoded) {
