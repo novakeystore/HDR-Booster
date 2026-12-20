@@ -24,6 +24,11 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import android.content.Intent
+import android.net.Uri as AndroidUri
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardOptions
@@ -332,7 +337,7 @@ private fun HDRBoosterApp() {
 
             Button(onClick = {
                 val inputUri = video
-                if (inputUri != null && !exporting) {
+                if (inputUri != null && !exporting && coinBalance > 0 && activeCode.isNotBlank()) {
                     exporting = true
                     exportProgress = 0f
                     status = "Starting high-quality SDR → HDR10 conversion at 60 FPS..."
@@ -344,6 +349,10 @@ private fun HDRBoosterApp() {
                     }
                     scope.launch {
                         try {
+                            val onlineBalance = withContext(Dispatchers.IO) { CoinApi.request("balance", activeCode) }
+                            if (!onlineBalance.success) error("Internet connection required. Activate your code again.")
+                            if (onlineBalance.balance < 1) { coinBalance = 0; error("0 Coin. Change Code to continue.") }
+                            coinBalance = onlineBalance.balance
                             withContext(Dispatchers.IO) {
                                 SdrToHdr10Pipeline.render(
                                     context, inputUri, outFile, outWidth, outHeight,
@@ -358,20 +367,27 @@ private fun HDRBoosterApp() {
                                 put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/HDR Booster")
                                 put(MediaStore.Video.Media.IS_PENDING, 1)
                             }
-                            val destination = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                            val savedUri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                                 ?: error("Could not create Gallery output")
                             try {
                                 withContext(Dispatchers.IO) {
-                                    context.contentResolver.openOutputStream(destination)?.use { output ->
+                                    context.contentResolver.openOutputStream(savedUri)?.use { output ->
                                         outFile.inputStream().use { it.copyTo(output) }
                                     } ?: error("Could not write Gallery output")
                                 }
-                                context.contentResolver.update(destination, ContentValues().apply {
+                                context.contentResolver.update(savedUri, ContentValues().apply {
                                     put(MediaStore.Video.Media.IS_PENDING, 0)
                                 }, null, null)
-                                status = "HDR10 video saved to Movies/HDR Booster"
+                                val exportId = java.util.UUID.randomUUID().toString()
+                                val charged = withContext(Dispatchers.IO) { CoinApi.request("consume_export", activeCode, exportId) }
+                                if (!charged.success) {
+                                    context.contentResolver.delete(savedUri, null, null)
+                                    error("Internet or coin verification failed. Export was removed.")
+                                }
+                                coinBalance = charged.balance
+                                status = "HDR10 video saved · $coinBalance Coins remaining"
                             } catch (failure: Throwable) {
-                                context.contentResolver.delete(destination, null, null)
+                                context.contentResolver.delete(savedUri, null, null)
                                 throw failure
                             }
                         } catch (failure: Throwable) {
@@ -382,11 +398,11 @@ private fun HDRBoosterApp() {
                         }
                     }
                 }
-            }, enabled = video != null && !exporting && hdrCapability.supported && renderCapability.supported,
+            }, enabled = video != null && !exporting && deviceSupported && coinBalance > 0 && activeCode.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black, disabledContainerColor = Color(0xFF4B3A1B), disabledContentColor = Gold),
                 shape = RoundedCornerShape(18.dp)) {
-                Text(if (exporting) "CONVERTING HDR10 " + (exportProgress * 100).toInt() + "%" else "CONVERT TO HDR10", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (exporting) "CONVERTING HDR10 " + (exportProgress * 100).toInt() + "%" else if (coinBalance < 0) "ACTIVATE CODE TO EXPORT" else if (coinBalance == 0) "0 COIN · CHANGE CODE" else "CONVERT TO HDR10 · 1 COIN", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
             if (exporting) LinearProgressIndicator(progress = { exportProgress }, modifier = Modifier.fillMaxWidth(), color = Gold)
             Text(status, color = Color.LightGray, modifier = Modifier.align(Alignment.CenterHorizontally), fontSize = 13.sp)
