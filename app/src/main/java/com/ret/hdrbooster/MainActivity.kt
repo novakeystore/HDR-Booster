@@ -24,14 +24,9 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import android.content.Intent
-import android.net.Uri as AndroidUri
 import androidx.compose.ui.unit.*
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import android.content.Intent
 import android.net.Uri as AndroidUri
@@ -116,6 +111,12 @@ private fun HDRBoosterApp() {
     val brightness = 100f
     var is4k by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf("Select a video to inspect") }
+    val preferences = remember { context.getSharedPreferences("hdr_booster", android.content.Context.MODE_PRIVATE) }
+    var activeCode by remember { mutableStateOf(preferences.getString("active_code", "") ?: "") }
+    var codeInput by remember { mutableStateOf(activeCode) }
+    var coinBalance by remember { mutableIntStateOf(-1) }
+    var codeBusy by remember { mutableStateOf(false) }
+    var codeMessage by remember { mutableStateOf("") }
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
@@ -160,6 +161,7 @@ private fun HDRBoosterApp() {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
     }
     val estimatedMb = if (durationMs > 0) bitrate * (durationMs / 1000f) / 8f * 1.05f else 0f
+    val deviceSupported = hdrCapability.supported && renderCapability.supported
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Panel)) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF111111), Color.Black))).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -229,7 +231,6 @@ private fun HDRBoosterApp() {
             }
             GoldPanel {
                 Text("◆ Device Compatibility", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                val deviceSupported = hdrCapability.supported && renderCapability.supported
                 Text(
                     if (deviceSupported) "DEVICE SUPPORTED" else "DEVICES NOT SUPPORTED",
                     color = if (deviceSupported) Color(0xFF8FE3B0) else Color(0xFFFF6B6B),
