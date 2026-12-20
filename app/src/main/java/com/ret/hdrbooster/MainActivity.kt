@@ -3,6 +3,8 @@ package com.ret.hdrbooster
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
@@ -86,6 +88,11 @@ private fun HDRBoosterApp() {
     fun startExport() {
         val input = video
         if (input == null || exporting) return
+        val hdrInput = try { hasHdrVideoTrack(context, input) } catch (_: Exception) { false }
+        if (!hdrInput) {
+            status = "SDR video detected. True SDR-to-HDR10 conversion is not available in this build; export canceled to avoid a fake HDR10 file."
+            return
+        }
         exporting = true
         progress = 0f
         status = "Preparing export…"
@@ -148,8 +155,12 @@ private fun HDRBoosterApp() {
                 .setFrameRate(60)
                 .setEffects(Effects(mutableListOf(), videoEffects))
                 .build()
-            transformer.start(edited, tempFile.absolutePath)
-            status = "Exporting HEVC · HDR compatibility depends on source and device"
+            val sequence = EditedMediaItemSequence.withAudioAndVideoFrom(listOf(edited))
+            val composition = Composition.Builder(sequence)
+                .setHdrMode(Composition.HDR_MODE_KEEP_HDR)
+                .build()
+            transformer.start(composition, tempFile.absolutePath)
+            status = "Exporting HEVC · preserving HDR from HDR source"
         } catch (e: Exception) {
             tempFile.delete()
             exporting = false
@@ -201,7 +212,7 @@ private fun HDRBoosterApp() {
                     Text("Estimated File Size", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(if (durationMs > 0) "%.1f MB".format(estimatedMb) else "— MB", color = Gold, fontWeight = FontWeight.Bold)
                 }
-                Text("HEVC · HDR passthrough when supported by input and device", color = Color.Gray, fontSize = 10.sp)
+                Text("HDR preservation requires HDR source + supported device. SDR-to-HDR10 is not enabled.", color = Color.Gray, fontSize = 10.sp)
             }
             Button(onClick = { startExport() }, enabled = video != null && !exporting,
                 modifier = Modifier.fillMaxWidth().height(58.dp),
@@ -230,4 +241,20 @@ private fun ResolutionChoice(label: String, selected: Boolean, modifier: Modifie
             Text(label, color = if (selected) Gold else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
     }
+}
+
+private fun hasHdrVideoTrack(context: android.content.Context, uri: Uri): Boolean {
+    val extractor = MediaExtractor()
+    try {
+        extractor.setDataSource(context, uri, null)
+        for (i in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(i)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+            if (!mime.startsWith("video/")) continue
+            val transfer = if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) format.getInteger(MediaFormat.KEY_COLOR_TRANSFER) else -1
+            val standard = if (format.containsKey(MediaFormat.KEY_COLOR_STANDARD)) format.getInteger(MediaFormat.KEY_COLOR_STANDARD) else -1
+            return transfer == MediaFormat.COLOR_TRANSFER_ST2084 && standard == MediaFormat.COLOR_STANDARD_BT2020
+        }
+        return false
+    } finally { extractor.release() }
 }
