@@ -138,10 +138,12 @@ private fun HDRBoosterApp() {
                 .build()
             val w = if (is4k) 3840 else 1920
             val h = if (is4k) 2160 else 1080
-            val effects = listOf(Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT))
+            val videoEffects = mutableListOf<androidx.media3.common.Effect>(
+                Presentation.createForWidthAndHeight(w, h, Presentation.LAYOUT_SCALE_TO_FIT)
+            )
             val edited = EditedMediaItem.Builder(MediaItem.fromUri(input))
                 .setFrameRate(60)
-                .setEffects(Effects(ImmutableList.of(), ImmutableList.copyOf(effects)))
+                .setEffects(Effects(mutableListOf(), videoEffects))
                 .build()
             transformer.start(edited, tempFile.absolutePath)
             status = "Exporting HEVC · HDR compatibility depends on source and device"
