@@ -121,7 +121,7 @@ private fun HDRBoosterApp() {
     var sourceWidth by remember { mutableIntStateOf(0) }
     var sourceFps by remember { mutableIntStateOf(0) }
     var bitrate by remember { mutableFloatStateOf(35f) }
-    var brightness by remember { mutableFloatStateOf(0f) }
+    val brightness = 100f
     var is4k by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf("Select a video to inspect") }
     var exporting by remember { mutableStateOf(false) }
@@ -225,11 +225,9 @@ private fun HDRBoosterApp() {
                 Text("◆ Export Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Brightness Adjustment", color = Color.White)
-                    Text("${brightness.toInt()}%", color = Gold, fontWeight = FontWeight.Bold)
+                    Text("MAX · 100%", color = Gold, fontWeight = FontWeight.Bold)
                 }
-                Slider(brightness, { brightness = it }, valueRange = 0f..100f,
-                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
-                Text("Live video preview updates with the brightness slider. Preview is an SDR display approximation; exported HDR10 uses the HDR conversion shader.", color = Color.Gray, fontSize = 10.sp)
+                Text("Brightness is fixed at maximum. Preview is an SDR display approximation; exported HDR10 uses the HDR conversion shader.", color = Color.Gray, fontSize = 10.sp)
                 Text("Quality priority: source 4K stays 4K; source 1080p stays 1080p by default. 60 FPS output.", color = Gold, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ResolutionChoice("4K · 60FPS", is4k, Modifier.weight(1f)) { is4k = true }
