@@ -37,6 +37,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.*
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.Brightness
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
@@ -124,6 +127,25 @@ private fun HDRBoosterApp() {
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
+    val previewPlayer = remember(context) { ExoPlayer.Builder(context).build() }
+    DisposableEffect(previewPlayer) {
+        onDispose { previewPlayer.release() }
+    }
+    LaunchedEffect(video) {
+        val selected = video
+        if (selected != null) {
+            previewPlayer.setMediaItem(MediaItem.fromUri(selected))
+            previewPlayer.setVideoEffects(listOf(Brightness((brightness / 100f).coerceIn(0f, 1f))))
+            previewPlayer.prepare()
+            previewPlayer.playWhenReady = true
+        } else {
+            previewPlayer.stop()
+            previewPlayer.clearMediaItems()
+        }
+    }
+    LaunchedEffect(brightness) {
+        if (video != null) previewPlayer.setVideoEffects(listOf(Brightness((brightness / 100f).coerceIn(0f, 1f))))
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         video = uri
@@ -179,9 +201,18 @@ private fun HDRBoosterApp() {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
             }, shape = RoundedCornerShape(18.dp), color = Color(0xFF202020), border = BorderStroke(1.dp, DeepGold)) {
                 Box(contentAlignment = Alignment.Center) {
-                    val frame = previewFrame
-                    if (frame != null) Image(frame.asImageBitmap(), "Selected video preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    else Text(if (video == null) "Opening Video Gallery…" else "Video selected · Tap to change", color = Color.White, fontSize = 17.sp)
+                    if (video != null) {
+                        AndroidView(
+                            factory = { viewContext -> PlayerView(viewContext).apply {
+                                player = previewPlayer
+                                useController = true
+                            } },
+                            update = { it.player = previewPlayer },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        Text("Opening Video Gallery…", color = Color.White, fontSize = 17.sp)
+                    }
                 }
             }
             GoldPanel {
@@ -198,7 +229,7 @@ private fun HDRBoosterApp() {
                 }
                 Slider(brightness, { brightness = it }, valueRange = 0f..100f,
                     colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold))
-                Text("Preview updates live with the same HDR brightness and exposure values used for export.", color = Color.Gray, fontSize = 10.sp)
+                Text("Live video preview updates with the brightness slider. Preview is an SDR display approximation; exported HDR10 uses the HDR conversion shader.", color = Color.Gray, fontSize = 10.sp)
                 Text("Quality priority: source 4K stays 4K; source 1080p stays 1080p by default. 60 FPS output.", color = Gold, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ResolutionChoice("4K · 60FPS", is4k, Modifier.weight(1f)) { is4k = true }
