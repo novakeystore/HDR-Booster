@@ -121,7 +121,7 @@ private fun HDRBoosterApp() {
                                 val done = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
                                 if (context.contentResolver.update(outputUri, done, null, null) <= 0)
                                     throw IOException("Could not finalize Gallery video")
-                                status = "Done — saved to Gallery / Movies / HDR Booster"
+                                status = "HEVC export saved to Gallery / Movies / HDR Booster (not HDR10)"
                                 progress = 1f
                             } catch (e: Exception) {
                                 context.contentResolver.delete(outputUri, null, null)
@@ -221,7 +221,7 @@ private fun HDRBoosterApp() {
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
                 shape = RoundedCornerShape(18.dp)) {
-                Text(if (exporting) "Exporting…" else "Export", fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (exporting) "Exporting…" else "Export HEVC Test", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
             }
             if (exporting) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = Gold)
             Text(status, color = Color.LightGray, modifier = Modifier.align(Alignment.CenterHorizontally), fontSize = 13.sp)
