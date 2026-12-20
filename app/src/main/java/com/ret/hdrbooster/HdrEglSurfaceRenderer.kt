@@ -64,6 +64,10 @@ class HdrEglSurfaceRenderer(
         context = EGL14.eglCreateContext(display,config,EGL14.EGL_NO_CONTEXT,
             intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION,3,EGL14.EGL_NONE),0)
         check(context != EGL14.EGL_NO_CONTEXT) { "Could not create GLES 3 context" }
+        val eglExtensions = EGL14.eglQueryString(display, EGL14.EGL_EXTENSIONS).orEmpty()
+        check(eglExtensions.contains("EGL_EXT_gl_colorspace_bt2020_pq")) {
+            "EGL BT.2020 PQ colorspace extension unavailable; refusing SDR fallback"
+        }
         // EGL_GL_COLORSPACE_BT2020_PQ_EXT
         windowSurface = EGL14.eglCreateWindowSurface(display,config,encoderInputSurface,
             intArrayOf(0x309D,0x3340,EGL14.EGL_NONE),0)
