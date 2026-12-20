@@ -59,6 +59,7 @@ private fun HDRBoosterApp() {
     var video by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
+    var sourceInfo by remember { mutableStateOf("Source video properties not inspected") }
     var bitrate by remember { mutableFloatStateOf(35f) }
     var brightness by remember { mutableFloatStateOf(0f) }
     var is4k by remember { mutableStateOf(true) }
@@ -69,6 +70,7 @@ private fun HDRBoosterApp() {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         video = uri
         previewFrame = null
+        sourceInfo = "Inspecting source video…"
         durationMs = 0L
         if (uri != null) {
             val retriever = MediaMetadataRetriever()
@@ -76,8 +78,9 @@ private fun HDRBoosterApp() {
                 retriever.setDataSource(context, uri)
                 durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
                 previewFrame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                sourceInfo = SourceVideoAnalyzer.inspect(context, uri)?.description ?: "Could not inspect video track"
                 status = "Video selected"
-            } catch (_: Exception) { status = "Could not read this video" }
+            } catch (_: Exception) { sourceInfo = "Could not inspect source video"; status = "Could not read this video" }
             finally { retriever.release() }
         } else status = "No video selected"
     }
@@ -177,6 +180,11 @@ private fun HDRBoosterApp() {
                     if (frame != null) Image(frame.asImageBitmap(), "Selected video preview", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     else Text(if (video == null) "Opening Video Gallery…" else "Video selected · Tap to change", color = Color.White, fontSize = 17.sp)
                 }
+            }
+            GoldPanel {
+                Text("◆ Source Video", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(sourceInfo, color = Gold, fontSize = 12.sp)
+                Text("Source metadata is inspected before export. SDR input will need pixel-level HDR conversion; changing metadata alone is not conversion.", color = Color.Gray, fontSize = 10.sp)
             }
             GoldPanel {
                 Text("◆ Export Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
