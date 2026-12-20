@@ -25,6 +25,11 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import android.content.Intent
+import android.net.Uri as AndroidUri
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import java.io.File
@@ -243,6 +248,88 @@ private fun HDRBoosterApp() {
                     fontSize = 11.sp
                 )
             }
+            if (video != null && deviceSupported) {
+                GoldPanel {
+                    Text("◆ Active Code", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(
+                        value = codeInput,
+                        onValueChange = { codeInput = it.uppercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '#' } },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        placeholder = { Text("Enter Active Code") },
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = Gold, unfocusedBorderColor = DeepGold,
+                            focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                            cursorColor = Gold
+                        )
+                    )
+                    Button(
+                        onClick = {
+                            if (!codeBusy && codeInput.isNotBlank()) {
+                                codeBusy = true
+                                codeMessage = "Checking code online…"
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) { CoinApi.request("activate", codeInput.trim()) }
+                                    if (result.success) {
+                                        activeCode = codeInput.trim().uppercase()
+                                        preferences.edit().putString("active_code", activeCode).apply()
+                                        coinBalance = result.balance
+                                        codeMessage = "Activation successful"
+                                    } else {
+                                        coinBalance = -1
+                                        codeMessage = when (result.error) {
+                                            "invalid_code_format" -> "Invalid code format"
+                                            "invalid_or_revoked_code" -> "Invalid or revoked code"
+                                            else -> "Could not verify code. Check your internet."
+                                        }
+                                    }
+                                    codeBusy = false
+                                }
+                            }
+                        },
+                        enabled = !codeBusy && codeInput.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)
+                    ) {
+                        Text(if (codeBusy) "CHECKING..." else "ACTIVATE CODE", fontWeight = FontWeight.ExtraBold)
+                    }
+                    if (coinBalance >= 0) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("COIN BALANCE", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("$coinBalance COINS", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                    if (codeMessage.isNotBlank()) Text(codeMessage, color = if (coinBalance >= 0) Color(0xFF8FE3B0) else Color(0xFFFFB45C), fontSize = 11.sp)
+                    if (coinBalance == 0) {
+                        OutlinedButton(
+                            onClick = {
+                                activeCode = ""
+                                codeInput = ""
+                                coinBalance = -1
+                                codeMessage = "Enter your next Active Code"
+                                preferences.edit().remove("active_code").apply()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, Gold),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
+                        ) { Text("CHANGE CODE", fontWeight = FontWeight.Bold) }
+                    }
+                    Button(
+                        onClick = {
+                            val intent = Intent(Intent.ACTION_VIEW, AndroidUri.parse("https://t.me/qualityvdatPP"))
+                            context.startActivity(intent)
+                        },
+                        modifier = Modifier.fillMaxWidth().height(60.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("🛒  BUY CODE", fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    }
+                    Text("Buy your activation code via Telegram @qualityvdatPP", color = Color.Gray, fontSize = 10.sp)
+                }
+            }
+
             Button(onClick = {
                 val inputUri = video
                 if (inputUri != null && !exporting) {
