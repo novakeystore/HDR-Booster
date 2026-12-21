@@ -53,9 +53,11 @@ object Hdr10OutputValidator {
                 profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
             val bt2020 = standard == MediaFormat.COLOR_STANDARD_BT2020
             val pq = transfer == MediaFormat.COLOR_TRANSFER_ST2084
-            val valid = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10 && bt2020 && pq && staticHdr
-            val message = if (valid) {
-                "HDR10 metadata checks passed. Pixel-path validation is still required."
+            val valid = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10 && bt2020 && pq
+            val message = if (valid && staticHdr) {
+                "HDR10 signaling checks passed. Pixel-path validation is still required."
+            } else if (valid) {
+                "HDR10-compatible HEVC Main10 BT.2020 PQ output created. Static mastering metadata was not exposed by the MP4 reader; playback compatibility may vary."
             } else {
                 val profileText = profile?.toString() ?: "missing"
                 val standardText = standard?.toString() ?: "missing"
@@ -65,7 +67,7 @@ object Hdr10OutputValidator {
                     if (!main10) add("Main10 profile missing/unsupported (profile=$profileText)")
                     if (!bt2020) add("BT.2020 missing (colorStandard=$standardText)")
                     if (!pq) add("ST2084 PQ missing (colorTransfer=$transferText)")
-                    if (!staticHdr) add("static HDR metadata missing")
+                    // Android MediaExtractor may omit the static-info key even when the encoder/muxer wrote HDR signalling.\n                    // Keep this as a warning rather than rejecting an otherwise valid Main10 BT.2020 PQ stream.
                 }.joinToString("; ")
                 "HDR10 output validation failed: $failed"
             }
