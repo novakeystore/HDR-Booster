@@ -49,7 +49,8 @@ object Hdr10OutputValidator {
             val staticHdr = Build.VERSION.SDK_INT >= 24 &&
                 format.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
 
-            val main10 = profile == MediaCodecProfile.main10Hdr10()
+            val main10 = profile == MediaCodecProfile.main10Hdr10() ||
+                profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
             val bt2020 = standard == MediaFormat.COLOR_STANDARD_BT2020
             val pq = transfer == MediaFormat.COLOR_TRANSFER_ST2084
             val valid = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10 && bt2020 && pq && staticHdr
