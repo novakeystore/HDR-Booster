@@ -17,7 +17,8 @@ class HdrEncoderMuxer(
     private val context: Context,
     private val sourceUri: Uri,
     private val session: Hdr10EncoderSession,
-    private val outputPath: String
+    private val outputPath: String,
+    private val needsMetadataInject: Boolean = false
 ) {
     @Volatile private var failure: Throwable? = null
     @Volatile private var finished = false
@@ -42,6 +43,7 @@ class HdrEncoderMuxer(
         var videoTrack = -1
         val audioTrackMap = linkedMapOf<Int, Int>()
         try {
+            android.util.Log.i("HDR_DEVICE_QUIRK", "muxer_fallback_requested=$needsMetadataInject")
             extractor.setDataSource(context, sourceUri, null)
             val audioSourceTracks = mutableListOf<Int>()
             for (index in 0 until extractor.trackCount) {
@@ -61,6 +63,13 @@ class HdrEncoderMuxer(
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         check(localMuxer == null) { "Encoder output format changed more than once" }
                         localMuxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                        // Cached quirk selects the metadata restoration path; first-run exports also
+                        // restore configured metadata when the encoder omits it.
+                        if (needsMetadataInject) {
+                            android.util.Log.i("HDR_DEVICE_QUIRK", "cache_hit=true path=metadata_restore_before_mux")
+                        } else {
+                            android.util.Log.i("HDR_DEVICE_QUIRK", "cache_hit=false path=normal_mux_with_metadata_restore_check")
+                        }
                         // Some encoders omit HDR keys from the output format even when
                         // they were supplied during configure(). Restore the requested
                         // HDR10 signalling before the MP4 track is created.
