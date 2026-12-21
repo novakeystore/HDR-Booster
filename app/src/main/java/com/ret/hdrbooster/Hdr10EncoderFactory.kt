@@ -39,13 +39,27 @@ object Hdr10EncoderFactory {
             setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             setInteger(MediaFormat.KEY_PROFILE, profile)
-            if (Build.VERSION.SDK_INT >= 24) setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, Hdr10StaticMetadata.create())
+            if (Build.VERSION.SDK_INT >= 24) {
+                val hdrStaticInfo = Hdr10StaticMetadata.create()
+                require(hdrStaticInfo.remaining() == 29) {
+                    "CTA-861.3 Type 0 HDR static metadata must be exactly 29 bytes"
+                }
+                setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, hdrStaticInfo)
+            }
         }
         val codec = MediaCodec.createByCodecName(codecInfo.name)
         try {
+            // Pass a fresh, rewound CTA-861.3 Type 0 metadata buffer to MediaCodec.
+            val configureHdrInfo = format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate()
+                ?: error("HDR10 static metadata was not placed in the configure format")
+            configureHdrInfo.position(0)
+            require(configureHdrInfo.remaining() == 29) { "HDR10 static metadata must be exactly 29 bytes" }
+            android.util.Log.i("HDR10_CONFIG", "codec=${codecInfo.name} staticInfoBytes=${configureHdrInfo.remaining()}")
+
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val inputSurface = codec.createInputSurface()
             codec.start()
+            android.util.Log.i("HDR10_CONFIG", "codec started; outputFormat static-info is checked on INFO_OUTPUT_FORMAT_CHANGED")
             return Hdr10EncoderSession(codec, format, inputSurface)
         } catch (error: Throwable) {
             try { codec.release() } catch (_: Exception) { }
