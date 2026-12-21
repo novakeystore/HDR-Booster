@@ -3,6 +3,7 @@ package com.ret.hdrbooster
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import java.security.MessageDigest
 
 /**
  * Stores a device capability quirk, never a hard-coded model allowlist.
@@ -39,7 +40,8 @@ class DeviceMetadataQuirkStore(context: Context) {
     private fun deviceKey(): String {
         val raw = listOf(Build.MANUFACTURER, Build.MODEL, Build.FINGERPRINT)
             .joinToString("|") { it.trim().lowercase() }
-        return "needs_metadata_inject_" + raw.hashCode().toUInt().toString(16)
+        val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+        return "needs_metadata_inject_" + digest.joinToString("") { "%02x".format(it) }
     }
 
     companion object { private const val TAG = "HDR_DEVICE_QUIRK" }
