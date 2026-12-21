@@ -26,6 +26,7 @@ object SdrToHdr10Pipeline {
         bitrate: Int,
         peakLuminanceNits: Float,
         exposure: Float,
+        targetFrameRate: Int = 30,
         onProgress: (Float) -> Unit = {},
         onStage: (String) -> Unit = {}
     ): Hdr10PipelineResult {
@@ -46,7 +47,7 @@ object SdrToHdr10Pipeline {
         lateinit var shader: String
         runStage("HDR shader loading") { shader = HdrExternalShader.load(context) }
         lateinit var encoder: Hdr10EncoderSession
-        runStage("HEVC Main10 encoder setup") { encoder = Hdr10EncoderFactory.create(width, height, bitrate, 60) }
+        runStage("HEVC Main10 encoder setup") { encoder = Hdr10EncoderFactory.create(width, height, bitrate, targetFrameRate) }
         var renderer: HdrEglSurfaceRenderer? = null
         var muxer: HdrEncoderMuxer? = null
         try {
