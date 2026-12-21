@@ -129,8 +129,10 @@ class HdrEglSurfaceRenderer(
     }
 
     private fun compileShader(type:Int,source:String):Int {
+        // GLSL requires #version to be the first directive; strip any asset BOM/leading whitespace.
+        val normalizedSource = source.removePrefix("\uFEFF").trimStart()
         val shader = GLES20.glCreateShader(type)
-        GLES20.glShaderSource(shader,source)
+        GLES20.glShaderSource(shader,normalizedSource)
         GLES20.glCompileShader(shader)
         val status = IntArray(1)
         GLES20.glGetShaderiv(shader,GLES20.GL_COMPILE_STATUS,status,0)
