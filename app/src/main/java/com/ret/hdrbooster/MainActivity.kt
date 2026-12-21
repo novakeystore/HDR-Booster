@@ -119,6 +119,7 @@ private fun HDRBoosterApp() {
     var codeMessage by remember { mutableStateOf("") }
     var exporting by remember { mutableStateOf(false) }
     var exportProgress by remember { mutableFloatStateOf(0f) }
+    var showExportSuccess by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -376,9 +377,10 @@ private fun HDRBoosterApp() {
                                         outFile.inputStream().use { it.copyTo(output) }
                                     } ?: error("Could not write Gallery output")
                                 }
-                                context.contentResolver.update(savedUri, ContentValues().apply {
+                                val publishedRows = context.contentResolver.update(savedUri, ContentValues().apply {
                                     put(MediaStore.Video.Media.IS_PENDING, 0)
                                 }, null, null)
+                                check(publishedRows > 0) { "Could not publish video to Gallery" }
                                 val exportId = java.util.UUID.randomUUID().toString()
                                 val charged = withContext(Dispatchers.IO) { CoinApi.request("consume_export", activeCode, exportId) }
                                 if (!charged.success) {
@@ -386,7 +388,8 @@ private fun HDRBoosterApp() {
                                     error("Internet or coin verification failed. Export was removed.")
                                 }
                                 coinBalance = charged.balance
-                                status = "HDR10 video saved · $coinBalance Coins remaining"
+                                status = "Saved to Movies / HDR Booster"
+                                showExportSuccess = true
                             } catch (failure: Throwable) {
                                 context.contentResolver.delete(savedUri, null, null)
                                 throw failure
@@ -406,6 +409,21 @@ private fun HDRBoosterApp() {
                 Text(if (exporting) "CONVERTING HDR10 " + (exportProgress * 100).toInt() + "%" else if (coinBalance < 0) "ACTIVATE CODE TO EXPORT" else if (coinBalance == 0) "0 COIN · CHANGE CODE" else "CONVERT TO HDR10 · 1 COIN", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
             if (exporting) LinearProgressIndicator(progress = { exportProgress }, modifier = Modifier.fillMaxWidth(), color = Gold)
+            if (showExportSuccess) {
+                AlertDialog(
+                    onDismissRequest = { showExportSuccess = false },
+                    title = { Text("EXPORT SUCCESSFUL", color = Gold, fontWeight = FontWeight.ExtraBold) },
+                    text = { Text("Your HDR10 video has been saved to Gallery → Movies → HDR Booster.\n\nCoins remaining: $coinBalance") },
+                    confirmButton = {
+                        TextButton(onClick = { showExportSuccess = false }) {
+                            Text("OK", color = Gold, fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    containerColor = Panel,
+                    titleContentColor = Gold,
+                    textContentColor = Color.White
+                )
+            }
             Text(status, color = Color.LightGray, modifier = Modifier.align(Alignment.CenterHorizontally), fontSize = 13.sp)
         }
     }
