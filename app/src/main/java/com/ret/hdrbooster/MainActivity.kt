@@ -411,6 +411,13 @@ private fun HDRBoosterApp() {
                                     } ?: false
                                 }
                                 check(galleryVerified) { "Gallery verification failed. The video was not fully published." }
+                                status = "Re-reading Gallery container metadata..."
+                                val containerValidation = withContext(Dispatchers.IO) {
+                                    Hdr10OutputValidator.inspect(context, savedUri)
+                                }
+                                check(containerValidation.valid) {
+                                    "METADATA_ERROR: Gallery container read-back failed: " + containerValidation.message
+                                }
                                 val exportId = java.util.UUID.randomUUID().toString()
                                 val charged = withContext(Dispatchers.IO) { CoinApi.request("consume_export", activeCode, exportId) }
                                 if (!charged.success) {
@@ -418,7 +425,7 @@ private fun HDRBoosterApp() {
                                     error("Internet or coin verification failed. Export was removed.")
                                 }
                                 coinBalance = charged.balance
-                                status = "Saved and verified in Movies / HDR Booster"
+                                status = "HDR10 Verified · Container metadata re-read passed · Saved in Movies / HDR Booster"
                                 showExportSuccess = true
                             } catch (failure: Throwable) {
                                 context.contentResolver.delete(savedUri, null, null)
