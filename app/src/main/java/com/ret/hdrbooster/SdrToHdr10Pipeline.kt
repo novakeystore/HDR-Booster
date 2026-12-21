@@ -26,34 +26,55 @@ object SdrToHdr10Pipeline {
         bitrate: Int,
         peakLuminanceNits: Float,
         exposure: Float,
-        onProgress: (Float) -> Unit = {}
+        onProgress: (Float) -> Unit = {},
+        onStage: (String) -> Unit = {}
     ): Hdr10PipelineResult {
-        require(output.parentFile?.exists() == true) { "Output directory does not exist" }
-        check(HdrRenderPreflight.inspect().supported) {
-            "This device does not expose the required 10-bit BT.2020 PQ EGL path"
+        var stage = "Output preparation"
+        fun runStage(name: String, block: () -> Unit) {
+            stage = name
+            onStage(name)
+            try { block() } catch (error: Throwable) {
+                throw IllegalStateException("$name failed: ${error.message ?: error.javaClass.simpleName}", error)
+            }
         }
-
-        val shader = HdrExternalShader.load(context)
-        val encoder = Hdr10EncoderFactory.create(width, height, bitrate, 60)
+        require(output.parentFile?.exists() == true) { "Output directory does not exist" }
+        runStage("Device HDR preflight") {
+            check(HdrRenderPreflight.inspect().supported) {
+                "This device does not expose the required 10-bit BT.2020 PQ EGL path"
+            }
+        }
+        lateinit var shader: String
+        runStage("HDR shader loading") { shader = HdrExternalShader.load(context) }
+        lateinit var encoder: Hdr10EncoderSession
+        runStage("HEVC Main10 encoder setup") { encoder = Hdr10EncoderFactory.create(width, height, bitrate, 60) }
         var renderer: HdrEglSurfaceRenderer? = null
         var muxer: HdrEncoderMuxer? = null
         try {
-            renderer = HdrEglSurfaceRenderer(
-                encoder.inputSurface,
-                width,
-                height,
-                shader,
-                peakLuminanceNits,
-                exposure
-            )
-            muxer = HdrEncoderMuxer(context, input, encoder, output.absolutePath)
-            muxer.start()
-            val decoded = HdrSurfaceDecoder.decode(context, input, renderer, onProgress)
+            runStage("HDR EGL renderer setup") {
+                renderer = HdrEglSurfaceRenderer(
+                    encoder.inputSurface, width, height, shader, peakLuminanceNits, exposure
+                )
+            }
+            runStage("Encoder and muxer startup") {
+                muxer = HdrEncoderMuxer(context, input, encoder, output.absolutePath)
+                muxer.start()
+            }
+            stage = "Video decoding and HDR rendering"
+            onStage(stage)
+            val decoded = try {
+                HdrSurfaceDecoder.decode(context, input, renderer!!, onProgress)
+            } catch (error: Throwable) {
+                throw IllegalStateException("$stage failed: ${error.message ?: error.javaClass.simpleName}", error)
+            }
             check(decoded.decodedFrames > 0) { "Decoder produced no video frames" }
-            muxer.finish()
-            val validation = Hdr10OutputValidator.inspect(output)
-            check(validation.valid) { validation.message }
-            check(output.length() > 0L) { "HDR10 output file is empty" }
+            runStage("HEVC encoder drain and audio muxing") { muxer!!.finish() }
+            lateinit var validation: Hdr10ValidationResult
+            runStage("HDR10 output validation") {
+                validation = Hdr10OutputValidator.inspect(output)
+                check(validation.valid) { validation.message }
+                check(output.length() > 0L) { "HDR10 output file is empty" }
+            }
+            onStage("HDR10 validation passed")
             return Hdr10PipelineResult(output, decoded.decodedFrames, decoded.durationUs, validation)
         } catch (error: Throwable) {
             try { output.delete() } catch (_: Exception) { }
