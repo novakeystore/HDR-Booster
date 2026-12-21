@@ -255,7 +255,7 @@ private fun HDRBoosterApp() {
                     fontSize = 11.sp
                 )
             }
-            if (video != null && deviceSupported) {
+            if (video != null) {
                 GoldPanel {
                     Text("◆ Active Code", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     if (coinBalance < 0) {
