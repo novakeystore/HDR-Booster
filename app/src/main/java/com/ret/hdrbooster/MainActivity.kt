@@ -249,6 +249,11 @@ private fun HDRBoosterApp() {
                     color = if (hdrCapability.supported) Gold else Color(0xFFFF6B6B),
                     fontSize = 11.sp
                 )
+                if (!hdrCapability.supported) {
+                    Text(hdrCapability.explanation, color = Color(0xFFFFB45C), fontSize = 11.sp)
+                } else {
+                    Text("Encoder: " + (hdrCapability.codecName ?: "Detected"), color = Gold, fontSize = 11.sp)
+                }
                 Text(
                     if (renderCapability.supported) "10-bit BT.2020 PQ GPU path: Available" else "10-bit BT.2020 PQ GPU path: Not available",
                     color = if (renderCapability.supported) Gold else Color(0xFFFF6B6B),
