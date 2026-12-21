@@ -57,7 +57,17 @@ object Hdr10OutputValidator {
             val message = if (valid) {
                 "HDR10 metadata checks passed. Pixel-path validation is still required."
             } else {
-                "HDR10 validation failed: HEVC Main10, BT.2020, ST2084 PQ and static HDR metadata are all required."
+                val profileText = profile?.toString() ?: "missing"
+                val standardText = standard?.toString() ?: "missing"
+                val transferText = transfer?.toString() ?: "missing"
+                val failed = buildList {
+                    if (mime != MediaFormat.MIMETYPE_VIDEO_HEVC) add("codec is ${mime ?: "missing"}, expected HEVC")
+                    if (!main10) add("Main10 profile missing/unsupported (profile=$profileText)")
+                    if (!bt2020) add("BT.2020 missing (colorStandard=$standardText)")
+                    if (!pq) add("ST2084 PQ missing (colorTransfer=$transferText)")
+                    if (!staticHdr) add("static HDR metadata missing")
+                }.joinToString("; ")
+                "HDR10 output validation failed: $failed"
             }
             return Hdr10ValidationResult(valid, mime, profile, standard, transfer, staticHdr, message)
         } catch (error: Exception) {
