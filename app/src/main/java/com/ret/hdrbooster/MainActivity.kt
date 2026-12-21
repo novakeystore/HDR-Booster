@@ -374,15 +374,36 @@ private fun HDRBoosterApp() {
                             val savedUri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
                                 ?: error("Could not create Gallery output")
                             try {
-                                withContext(Dispatchers.IO) {
-                                    context.contentResolver.openOutputStream(savedUri)?.use { output ->
-                                        outFile.inputStream().use { it.copyTo(output) }
-                                    } ?: error("Could not write Gallery output")
+                                val expectedBytes = outFile.length()
+                                check(expectedBytes > 0L) { "HDR10 output file is empty" }
+                                val copiedBytes = withContext(Dispatchers.IO) {
+                                    context.contentResolver.openOutputStream(savedUri, "w")?.use { output ->
+                                        outFile.inputStream().use { input -> input.copyTo(output) }
+                                    } ?: error("Could not open Gallery output")
+                                }
+                                check(copiedBytes == expectedBytes) {
+                                    "Gallery copy incomplete: $copiedBytes / $expectedBytes bytes"
                                 }
                                 val publishedRows = context.contentResolver.update(savedUri, ContentValues().apply {
                                     put(MediaStore.Video.Media.IS_PENDING, 0)
                                 }, null, null)
-                                check(publishedRows > 0) { "Could not publish video to Gallery" }
+                                check(publishedRows == 1) { "Could not publish video to Gallery" }
+                                // Re-query MediaStore after publishing; do not report success
+                                // until the visible Gallery item has the complete file size.
+                                val galleryVerified = withContext(Dispatchers.IO) {
+                                    context.contentResolver.query(
+                                        savedUri,
+                                        arrayOf(MediaStore.Video.Media.SIZE, MediaStore.Video.Media.IS_PENDING),
+                                        null, null, null
+                                    )?.use { cursor ->
+                                        if (!cursor.moveToFirst()) false else {
+                                            val size = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE))
+                                            val pending = cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Video.Media.IS_PENDING))
+                                            size == expectedBytes && pending == 0
+                                        }
+                                    } ?: false
+                                }
+                                check(galleryVerified) { "Gallery verification failed. The video was not fully published." }
                                 val exportId = java.util.UUID.randomUUID().toString()
                                 val charged = withContext(Dispatchers.IO) { CoinApi.request("consume_export", activeCode, exportId) }
                                 if (!charged.success) {
@@ -390,7 +411,7 @@ private fun HDRBoosterApp() {
                                     error("Internet or coin verification failed. Export was removed.")
                                 }
                                 coinBalance = charged.balance
-                                status = "Saved to Movies / HDR Booster"
+                                status = "Saved and verified in Movies / HDR Booster"
                                 showExportSuccess = true
                             } catch (failure: Throwable) {
                                 context.contentResolver.delete(savedUri, null, null)
