@@ -85,10 +85,10 @@ private object MediaCodecListCompat {
 }
 
 
-/** 25-byte Android HDR static info payload (SMPTE ST 2086 + CTA-861.3). */
+/** 29-byte Android HDR static info payload (SMPTE ST 2086 + CTA-861.3). */
 private object Hdr10StaticMetadata {
     fun create(): java.nio.ByteBuffer {
-        val buffer = java.nio.ByteBuffer.allocate(25).order(java.nio.ByteOrder.BIG_ENDIAN)
+        val buffer = java.nio.ByteBuffer.allocate(29).order(java.nio.ByteOrder.BIG_ENDIAN)
         buffer.put(0) // metadata descriptor ID
         // Chromaticity coordinates are unsigned 16-bit values scaled by 50000.
         fun xy(x: Double, y: Double) {
