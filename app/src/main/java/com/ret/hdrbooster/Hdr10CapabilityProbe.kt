@@ -34,7 +34,9 @@ object Hdr10CapabilityProbe {
             val hdrEditing = Build.VERSION.SDK_INT >= 33 && try {
                 caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
             } catch (_: Exception) { false }
+            // HDR10 export is hardware-only. Never count a software HEVC encoder as support.
             val hardware = Build.VERSION.SDK_INT >= 29 && try { codec.isHardwareAccelerated } catch (_: Exception) { false }
+            if (!hardware) return@mapNotNull null
             Triple(codec, hdrEditing, hardware)
         }.sortedByDescending { it.third }
 
@@ -42,14 +44,14 @@ object Hdr10CapabilityProbe {
         if (selected != null) {
             return Hdr10EncoderCapability(
                 selected.first.name, true, selected.second, true, true,
-                "HEVC Main10 surface encoder found in the complete codec list. Hardware-first selection; output metadata is verified after encoding."
+                "Compatible hardware HEVC Main10 surface encoder found. Software encoders are excluded; output metadata is verified after encoding."
             )
         }
 
         val reason = when {
             !sawHevc -> "Android did not expose any HEVC encoder in the complete codec list."
             !sawSurface -> "HEVC encoders were found, but none advertised surface input."
-            else -> "HEVC encoders were found, but none advertised a Main10 profile with surface input."
+            else -> "No hardware HEVC Main10 encoder with surface input was found. Software encoders are not accepted for HDR10 export."
         }
         return Hdr10EncoderCapability(null, false, false, sawSurface, false, reason)
     }
