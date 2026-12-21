@@ -106,6 +106,7 @@ private fun HDRBoosterApp() {
     var sourcePreviewFrame by remember { mutableStateOf<Bitmap?>(null) }
     var sourceInfo by remember { mutableStateOf("Source video properties not inspected") }
     var sourceWidth by remember { mutableIntStateOf(0) }
+    var sourceHeight by remember { mutableIntStateOf(0) }
     var sourceFps by remember { mutableIntStateOf(0) }
     var bitrate by remember { mutableFloatStateOf(35f) }
     val brightness = 100f
@@ -139,6 +140,7 @@ private fun HDRBoosterApp() {
                 sourceInfo = inspected?.description ?: "Could not inspect video track"
                 if (inspected != null) {
                     sourceWidth = inspected.width
+                    sourceHeight = inspected.height
                     sourceFps = inspected.frameRate ?: 0
                     is4k = inspected.width >= 3000
                     bitrate = if (inspected.width >= 3000) 65f else 28f
@@ -346,8 +348,10 @@ private fun HDRBoosterApp() {
                     exportProgress = 0f
                     status = "Starting high-quality SDR → HDR10 conversion at 60 FPS..."
                     val outFile = File(context.cacheDir, "hdr_booster_" + System.currentTimeMillis() + ".mp4")
-                    val outWidth = if (is4k) 3840 else 1920
-                    val outHeight = if (is4k) 2160 else 1080
+                    // Preserve source orientation: portrait sources must remain portrait.
+                    val portrait = sourceHeight > sourceWidth
+                    val outWidth = if (is4k) { if (portrait) 2160 else 3840 } else { if (portrait) 1080 else 1920 }
+                    val outHeight = if (is4k) { if (portrait) 3840 else 2160 } else { if (portrait) 1920 else 1080 }
                     scope.launch {
                         try {
                             val onlineBalance = withContext(Dispatchers.IO) { CoinApi.request("balance", activeCode) }
