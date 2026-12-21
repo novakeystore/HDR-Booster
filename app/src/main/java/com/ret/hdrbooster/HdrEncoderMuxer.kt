@@ -89,6 +89,22 @@ class HdrEncoderMuxer(
                             metadataCopy.position(0)
                             encodedFormat.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, metadataCopy)
                         }
+                        // Verify the final encoder output MediaFormat before adding the MP4 track.
+                        // CTA-861.3 HDR static metadata contains mastering display and MaxCLL/MaxFALL data.
+                        check(encodedFormat.getInteger(MediaFormat.KEY_COLOR_STANDARD) == MediaFormat.COLOR_STANDARD_BT2020) {
+                            "Encoder output is missing BT.2020 color standard"
+                        }
+                        check(encodedFormat.getInteger(MediaFormat.KEY_COLOR_TRANSFER) == MediaFormat.COLOR_TRANSFER_ST2084) {
+                            "Encoder output is missing ST2084 PQ transfer"
+                        }
+                        check(encodedFormat.getInteger(MediaFormat.KEY_PROFILE) == session.format.getInteger(MediaFormat.KEY_PROFILE)) {
+                            "Encoder output profile does not match configured HEVC Main10 profile"
+                        }
+                        val outputHdrInfo = encodedFormat.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)
+                            ?: error("Encoder output MediaFormat is missing HDR10 static metadata")
+                        check(outputHdrInfo.remaining() >= 29) {
+                            "Encoder output HDR10 static metadata is incomplete"
+                        }
                         videoTrack = localMuxer.addTrack(encodedFormat)
                         for (sourceTrack in audioSourceTracks) {
                             audioTrackMap[sourceTrack] = localMuxer.addTrack(extractor.getTrackFormat(sourceTrack))
