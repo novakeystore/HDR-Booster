@@ -79,8 +79,9 @@ private object MediaCodecListCompat {
                 val main10 = profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) || profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10)
                 val surface = caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
                 if (!main10 || !surface) null else {
+                    // Strict HDR10 policy: reject software encoders entirely.
                     val hardware = Build.VERSION.SDK_INT >= 29 && try { info.isHardwareAccelerated } catch (_: Exception) { false }
-                    info to hardware
+                    if (!hardware) null else info to true
                 }
             } catch (_: Exception) { null }
         }.sortedByDescending { it.second }.firstOrNull()?.first
