@@ -110,7 +110,6 @@ private fun HDRBoosterApp() {
     var sourceFps by remember { mutableIntStateOf(0) }
     var bitrate by remember { mutableFloatStateOf(35f) }
     val brightness = 100f
-    var is4k by remember { mutableStateOf(true) }
     var status by remember { mutableStateOf("Select a video to inspect") }
     val preferences = remember { context.getSharedPreferences("hdr_booster", android.content.Context.MODE_PRIVATE) }
     var activeCode by remember { mutableStateOf(preferences.getString("active_code", "") ?: "") }
@@ -142,8 +141,11 @@ private fun HDRBoosterApp() {
                     sourceWidth = inspected.width
                     sourceHeight = inspected.height
                     sourceFps = inspected.frameRate ?: 0
-                    is4k = inspected.width >= 3000
-                    bitrate = if (inspected.width >= 3000) 65f else 28f
+                    bitrate = when {
+                        inspected.width >= 3800 -> 65f
+                        inspected.width >= 1900 -> 28f
+                        else -> 12f
+                    }
                 }
                 status = "Video selected · ready for HDR10 capability check"
             } catch (_: Exception) {
@@ -212,11 +214,7 @@ private fun HDRBoosterApp() {
                     Text("MAX · 100%", color = Gold, fontWeight = FontWeight.Bold)
                 }
                 Text("Brightness is fixed at maximum. Preview is an SDR display approximation; exported HDR10 uses the HDR conversion shader.", color = Color.Gray, fontSize = 10.sp)
-                Text("Quality priority: source 4K stays 4K; source 1080p stays 1080p by default. 60 FPS output.", color = Gold, fontSize = 10.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ResolutionChoice("4K · 60FPS", is4k, Modifier.weight(1f)) { is4k = true }
-                    ResolutionChoice("1080p · 60FPS", !is4k, Modifier.weight(1f)) { is4k = false }
-                }
+                Text("Automatic output: original resolution and original FPS. No upscaling or frame-rate conversion.", color = Gold, fontSize = 11.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Bitrate (Mbps)", color = Color.White)
                     Text("%.1f Mbps".format(bitrate), color = Gold, fontWeight = FontWeight.Bold)
@@ -230,7 +228,7 @@ private fun HDRBoosterApp() {
                     Text("Estimated File Size", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(if (durationMs > 0) "%.1f MB".format(estimatedMb) else "— MB", color = Gold, fontWeight = FontWeight.Bold)
                 }
-                Text("High-quality re-encode: " + (if (is4k) "4K" else "1080p") + " at fixed 60 FPS. High bitrate minimizes compression loss.", color = Color(0xFFFFB45C), fontSize = 11.sp)
+                Text("Output follows the source video resolution and FPS. Bitrate controls compression quality only.", color = Color(0xFFFFB45C), fontSize = 11.sp)
             }
             GoldPanel {
                 Text("◆ Device Compatibility", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -346,12 +344,12 @@ private fun HDRBoosterApp() {
                 if (inputUri != null && !exporting && coinBalance > 0 && activeCode.isNotBlank()) {
                     exporting = true
                     exportProgress = 0f
-                    status = "Starting high-quality SDR → HDR10 conversion at 60 FPS..."
+                    status = "Starting SDR → HDR10 conversion with original video settings..."
                     val outFile = File(context.cacheDir, "hdr_booster_" + System.currentTimeMillis() + ".mp4")
-                    // Preserve source orientation: portrait sources must remain portrait.
-                    val portrait = sourceHeight > sourceWidth
-                    val outWidth = if (is4k) { if (portrait) 2160 else 3840 } else { if (portrait) 1080 else 1920 }
-                    val outHeight = if (is4k) { if (portrait) 3840 else 2160 } else { if (portrait) 1920 else 1080 }
+                    // Keep the detected source dimensions. Encoder requires even dimensions.
+                    val outWidth = sourceWidth - (sourceWidth % 2)
+                    val outHeight = sourceHeight - (sourceHeight % 2)
+                    val outputFps = sourceFps.takeIf { it in 1..120 } ?: 30
                     scope.launch {
                         try {
                             val onlineBalance = withContext(Dispatchers.IO) { CoinApi.request("balance", activeCode) }
@@ -364,6 +362,7 @@ private fun HDRBoosterApp() {
                                     (bitrate * 1_000_000f).toInt(),
                                     (100f + brightness * 9f).coerceIn(100f, 1000f),
                                     (brightness / 100f * 2f).coerceIn(0f, 2f),
+                                    targetFrameRate = outputFps,
                                     onProgress = { value -> exportProgress = value },
                                     onStage = { stage -> status = "HDR10: $stage..." }
                                 )
