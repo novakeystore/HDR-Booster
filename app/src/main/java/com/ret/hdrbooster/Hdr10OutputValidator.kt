@@ -53,23 +53,28 @@ object Hdr10OutputValidator {
                 profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
             val bt2020 = standard == MediaFormat.COLOR_STANDARD_BT2020
             val pq = transfer == MediaFormat.COLOR_TRANSFER_ST2084
-            val valid = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10 && bt2020 && pq
-            val message = if (valid && staticHdr) {
-                "HDR10 signaling checks passed. Pixel-path validation is still required."
-            } else if (valid) {
-                "HDR10-compatible HEVC Main10 BT.2020 PQ output created. Static mastering metadata was not exposed by the MP4 reader; playback compatibility may vary."
-            } else {
-                val profileText = profile?.toString() ?: "missing"
-                val standardText = standard?.toString() ?: "missing"
-                val transferText = transfer?.toString() ?: "missing"
-                val failed = buildList {
-                    if (mime != MediaFormat.MIMETYPE_VIDEO_HEVC) add("codec is ${mime ?: "missing"}, expected HEVC")
-                    if (!main10) add("Main10 profile missing/unsupported (profile=$profileText)")
-                    if (!bt2020) add("BT.2020 missing (colorStandard=$standardText)")
-                    if (!pq) add("ST2084 PQ missing (colorTransfer=$transferText)")
-                    // Android MediaExtractor may omit the static-info key even when the encoder/muxer wrote HDR signalling.\n                    // Keep this as a warning rather than rejecting an otherwise valid Main10 BT.2020 PQ stream.
-                }.joinToString("; ")
-                "HDR10 output validation failed: $failed"
+            // Android MediaExtractor exposes KEY_HDR_STATIC_INFO as one CTA-861.3
+            // structure. It does not expose independent MP4 mdcv/clli box flags.
+            // Treat the structure as available evidence only; container/bitstream
+            // verification must separately confirm both boxes before final delivery.
+            val gateResult = HdrValidationRules.evaluate(
+                HdrOutputGate.STRICT_HDR10,
+                HdrMetadataEvidence(
+                    isHevcMain10 = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10,
+                    colorStandard = if (bt2020) "bt2020" else null,
+                    colorTransfer = if (pq) "smpte2084" else null,
+                    hasMdcv = staticHdr,
+                    hasClli = staticHdr
+                )
+            )
+            val valid = gateResult.status == HdrValidationStatus.PASS
+            val message = when (gateResult.status) {
+                HdrValidationStatus.PASS ->
+                    "HDR10 (PQ) MediaFormat gate passed. Independent mdcv/clli bitstream/container verification is still required."
+                HdrValidationStatus.METADATA_ERROR ->
+                    "METADATA_ERROR: Strict HDR10 requires static HDR metadata (mdcv + clli); output must not be labeled HDR10."
+                HdrValidationStatus.COLOR_ERROR -> gateResult.detail
+                HdrValidationStatus.PROFILE_ERROR -> gateResult.detail
             }
             return Hdr10ValidationResult(valid, mime, profile, standard, transfer, staticHdr, message)
         } catch (error: Exception) {
