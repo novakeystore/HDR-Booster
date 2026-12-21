@@ -61,7 +61,35 @@ class HdrEncoderMuxer(
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         check(localMuxer == null) { "Encoder output format changed more than once" }
                         localMuxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                        videoTrack = localMuxer.addTrack(session.codec.outputFormat)
+                        // Some encoders omit HDR keys from the output format even when
+                        // they were supplied during configure(). Restore the requested
+                        // HDR10 signalling before the MP4 track is created.
+                        val encodedFormat = session.codec.outputFormat
+                        if (!encodedFormat.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
+                            encodedFormat.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
+                        }
+                        if (!encodedFormat.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+                            encodedFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_ST2084)
+                        }
+                        if (!encodedFormat.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
+                            encodedFormat.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
+                        }
+                        if (!encodedFormat.containsKey(MediaFormat.KEY_PROFILE)) {
+                            encodedFormat.setInteger(
+                                MediaFormat.KEY_PROFILE,
+                                session.format.getInteger(MediaFormat.KEY_PROFILE)
+                            )
+                        }
+                        if (android.os.Build.VERSION.SDK_INT >= 24 &&
+                            !encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
+                        ) {
+                            val requestedHdrInfo = session.format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)
+                                ?: error("HDR10 static metadata was not configured on the encoder")
+                            val metadataCopy = requestedHdrInfo.duplicate()
+                            metadataCopy.position(0)
+                            encodedFormat.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, metadataCopy)
+                        }
+                        videoTrack = localMuxer.addTrack(encodedFormat)
                         for (sourceTrack in audioSourceTracks) {
                             audioTrackMap[sourceTrack] = localMuxer.addTrack(extractor.getTrackFormat(sourceTrack))
                         }
