@@ -348,14 +348,6 @@ private fun HDRBoosterApp() {
                     val outFile = File(context.cacheDir, "hdr_booster_" + System.currentTimeMillis() + ".mp4")
                     val outWidth = if (is4k) 3840 else 1920
                     val outHeight = if (is4k) 2160 else 1080
-                    // Validate resolution without throwing on the UI thread.
-                    // An uncaught require() here would terminate the app.
-                    val resolutionMatchesSource = sourceWidth == 0 ||
-                        (is4k && sourceWidth >= 3000) || (!is4k && sourceWidth < 3000)
-                    if (!resolutionMatchesSource) {
-                        status = "Choose the source-matching resolution before exporting."
-                        return@Button
-                    }
                     scope.launch {
                         try {
                             val onlineBalance = withContext(Dispatchers.IO) { CoinApi.request("balance", activeCode) }
