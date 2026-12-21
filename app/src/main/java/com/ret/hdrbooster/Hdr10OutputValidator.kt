@@ -3,6 +3,9 @@ package com.ret.hdrbooster
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Build
+import android.content.Context
+import android.net.Uri
+import android.os.ParcelFileDescriptor
 import java.io.File
 
 /**
@@ -21,6 +24,16 @@ data class Hdr10ValidationResult(
 )
 
 object Hdr10OutputValidator {
+    /** Re-reads the published MediaStore container, not the encoder's in-memory output format. */
+    fun inspect(context: Context, uri: Uri): Hdr10ValidationResult {
+        val descriptor = try {
+            context.contentResolver.openFileDescriptor(uri, "r")
+        } catch (error: Exception) {
+            return failure("Could not reopen exported container: ${error.message ?: "unknown error"}")
+        } ?: return failure("Could not reopen exported container")
+        return descriptor.use { inspectDescriptor(it) }
+    }
+
     fun inspect(file: File): Hdr10ValidationResult {
         if (!file.exists() || file.length() <= 0L) {
             return failure("Output file is missing or empty")
@@ -82,6 +95,45 @@ object Hdr10OutputValidator {
         } finally {
             extractor.release()
         }
+    }
+
+    private fun inspectDescriptor(descriptor: ParcelFileDescriptor): Hdr10ValidationResult {
+        val extractor = MediaExtractor()
+        try {
+            extractor.setDataSource(descriptor.fileDescriptor)
+            val format = (0 until extractor.trackCount)
+                .map { extractor.getTrackFormat(it) }
+                .firstOrNull { it.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/") }
+                ?: return failure("No video track found in published container")
+            val mime = format.getString(MediaFormat.KEY_MIME)
+            val profile = if (format.containsKey(MediaFormat.KEY_PROFILE)) format.getInteger(MediaFormat.KEY_PROFILE) else null
+            val standard = if (format.containsKey(MediaFormat.KEY_COLOR_STANDARD)) format.getInteger(MediaFormat.KEY_COLOR_STANDARD) else null
+            val transfer = if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) format.getInteger(MediaFormat.KEY_COLOR_TRANSFER) else null
+            val hdrInfo = if (Build.VERSION.SDK_INT >= 24 && format.containsKey(MediaFormat.KEY_HDR_STATIC_INFO))
+                format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate() else null
+            val staticHdr = hdrInfo != null && hdrInfo.remaining() >= 25
+            val main10 = profile == MediaCodecProfile.main10Hdr10() ||
+                profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+            val gate = HdrValidationRules.evaluate(
+                HdrOutputGate.STRICT_HDR10,
+                HdrMetadataEvidence(
+                    isHevcMain10 = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10,
+                    colorStandard = if (standard == MediaFormat.COLOR_STANDARD_BT2020) "bt2020" else null,
+                    colorTransfer = if (transfer == MediaFormat.COLOR_TRANSFER_ST2084) "smpte2084" else null,
+                    hasMdcv = staticHdr,
+                    hasClli = staticHdr
+                )
+            )
+            val message = if (gate.status == HdrValidationStatus.PASS) {
+                "Published container read-back passed: HEVC Main10, BT.2020, ST2084 PQ and HDR static info."
+            } else when (gate.status) {
+                HdrValidationStatus.METADATA_ERROR -> "METADATA_ERROR: published container is missing HDR static info."
+                else -> gate.detail
+            }
+            return Hdr10ValidationResult(gate.status == HdrValidationStatus.PASS, mime, profile, standard, transfer, staticHdr, message)
+        } catch (error: Exception) {
+            return failure("Could not re-read published container: ${error.message ?: "unknown error"}")
+        } finally { extractor.release() }
     }
 
     private fun failure(message: String) = Hdr10ValidationResult(
