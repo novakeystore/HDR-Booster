@@ -74,6 +74,12 @@ class HdrEncoderMuxer(
                         // they were supplied during configure(). Restore the requested
                         // HDR10 signalling before the MP4 track is created.
                         val encodedFormat = session.codec.outputFormat
+                        val rawOutputHasHdrStaticInfo = android.os.Build.VERSION.SDK_INT >= 24 &&
+                            encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
+                        android.util.Log.i(
+                            "HDR10_CONFIG",
+                            "encoder_output_format_has_hdr_static_info=$rawOutputHasHdrStaticInfo codec=${session.codec.name}"
+                        )
                         if (!encodedFormat.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
                             encodedFormat.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
                         }
