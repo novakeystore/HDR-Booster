@@ -25,16 +25,16 @@ data class Hdr10ValidationResult(
 
 object Hdr10OutputValidator {
     /** Re-reads the published MediaStore container, not the encoder's in-memory output format. */
-    fun inspect(context: Context, uri: Uri): Hdr10ValidationResult {
+    fun inspect(context: Context, uri: Uri, gate: HdrOutputGate = HdrOutputGate.STRICT_HDR10): Hdr10ValidationResult {
         val descriptor = try {
             context.contentResolver.openFileDescriptor(uri, "r")
         } catch (error: Exception) {
             return failure("Could not reopen exported container: ${error.message ?: "unknown error"}")
         } ?: return failure("Could not reopen exported container")
-        return descriptor.use { inspectDescriptor(it) }
+        return descriptor.use { inspectDescriptor(it, gate) }
     }
 
-    fun inspect(file: File): Hdr10ValidationResult {
+    fun inspect(file: File, gate: HdrOutputGate = HdrOutputGate.STRICT_HDR10): Hdr10ValidationResult {
         if (!file.exists() || file.length() <= 0L) {
             return failure("Output file is missing or empty")
         }
@@ -74,19 +74,18 @@ object Hdr10OutputValidator {
             // Treat the structure as available evidence only; container/bitstream
             // verification must separately confirm both boxes before final delivery.
             val gateResult = HdrValidationRules.evaluate(
-                HdrOutputGate.STRICT_HDR10,
+                gate,
                 HdrMetadataEvidence(
                     isHevcMain10 = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10,
                     colorStandard = if (bt2020) "bt2020" else null,
-                    colorTransfer = if (pq) "smpte2084" else null,
+                    colorTransfer = when (transfer) { MediaFormat.COLOR_TRANSFER_ST2084 -> "smpte2084"; MediaFormat.COLOR_TRANSFER_HLG -> "arib-std-b67"; else -> null },
                     hasMdcv = staticHdr,
                     hasClli = staticHdr
                 )
             )
             val valid = gateResult.status == HdrValidationStatus.PASS
             val message = when (gateResult.status) {
-                HdrValidationStatus.PASS ->
-                    "HDR10 (PQ) MediaFormat gate passed. Independent mdcv/clli bitstream/container verification is still required."
+                HdrValidationStatus.PASS -> if (gate == HdrOutputGate.HLG) "HLG MediaFormat gate passed: HEVC Main10 + BT.2020 + HLG." else "HDR10 (PQ) MediaFormat gate passed. Independent mdcv/clli bitstream/container verification is still required."
                 HdrValidationStatus.METADATA_ERROR ->
                     "METADATA_ERROR: complete 29-byte HDR static metadata (MDCV + CLLI fields) is missing from the encoded MP4 track; output must not be labeled HDR10."
                 HdrValidationStatus.COLOR_ERROR -> gateResult.detail
@@ -100,7 +99,7 @@ object Hdr10OutputValidator {
         }
     }
 
-    private fun inspectDescriptor(descriptor: ParcelFileDescriptor): Hdr10ValidationResult {
+    private fun inspectDescriptor(descriptor: ParcelFileDescriptor, gateMode: HdrOutputGate): Hdr10ValidationResult {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(descriptor.fileDescriptor)
@@ -120,17 +119,17 @@ object Hdr10OutputValidator {
             val main10 = profile == MediaCodecProfile.main10Hdr10() ||
                 profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
             val gate = HdrValidationRules.evaluate(
-                HdrOutputGate.STRICT_HDR10,
+                gateMode,
                 HdrMetadataEvidence(
                     isHevcMain10 = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10,
                     colorStandard = if (standard == MediaFormat.COLOR_STANDARD_BT2020) "bt2020" else null,
-                    colorTransfer = if (transfer == MediaFormat.COLOR_TRANSFER_ST2084) "smpte2084" else null,
+                    colorTransfer = when (transfer) { MediaFormat.COLOR_TRANSFER_ST2084 -> "smpte2084"; MediaFormat.COLOR_TRANSFER_HLG -> "arib-std-b67"; else -> null },
                     hasMdcv = staticHdr,
                     hasClli = staticHdr
                 )
             )
             val message = if (gate.status == HdrValidationStatus.PASS) {
-                "Published container read-back passed: HEVC Main10, BT.2020, ST2084 PQ and HDR static info."
+                if (gateMode == HdrOutputGate.HLG) "Published container read-back passed: HEVC Main10, BT.2020 and HLG." else "Published container read-back passed: HEVC Main10, BT.2020, ST2084 PQ and HDR static info."
             } else when (gate.status) {
                 HdrValidationStatus.METADATA_ERROR -> "METADATA_ERROR: published MP4 track is missing the complete 29-byte HDR static metadata payload (MDCV + CLLI fields)."
                 else -> gate.detail
