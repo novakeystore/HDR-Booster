@@ -18,25 +18,19 @@ data class Hdr10EncoderSession(
     }
 }
 
-/** Configures an advertised HEVC Main10 profile. Output validation remains mandatory. */
 object Hdr10EncoderFactory {
     fun create(width: Int, height: Int, bitrate: Int, frameRate: Int = 60): Hdr10EncoderSession {
         require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
         require(bitrate > 0 && frameRate > 0)
         check(Build.VERSION.SDK_INT >= 29) { "HDR10 surface encoding requires Android 10 or later" }
-
         val codecInfo = MediaCodecListCompat.findHdr10Encoder()
-            ?: throw IllegalStateException("No HEVC Main10 surface encoder is available")
-        val profiles = codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC)
-            .profileLevels.map { it.profile }.toSet()
+            ?: throw IllegalStateException(Hdr10CapabilityProbe.findEncoder().explanation)
+        val profiles = codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).profileLevels.map { it.profile }.toSet()
         val profile = when {
-            profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10) ->
-                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
-            profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) ->
-                MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
-            else -> throw IllegalStateException("Encoder does not advertise HEVC Main10")
+            profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10) -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
+            profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
+            else -> throw IllegalStateException("Selected encoder does not advertise HEVC Main10")
         }
-
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
             setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_ST2084)
@@ -45,14 +39,8 @@ object Hdr10EncoderFactory {
             setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             setInteger(MediaFormat.KEY_PROFILE, profile)
-            // SMPTE ST 2086 static mastering-display metadata:
-            // BT.2020 primaries, D65 white point, 1000-nit mastering peak,
-            // 0.005-nit mastering minimum, MaxCLL 1000 and MaxFALL 400.
-            if (Build.VERSION.SDK_INT >= 24) {
-                setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, Hdr10StaticMetadata.create())
-            }
+            if (Build.VERSION.SDK_INT >= 24) setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, Hdr10StaticMetadata.create())
         }
-
         val codec = MediaCodec.createByCodecName(codecInfo.name)
         try {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -68,42 +56,33 @@ object Hdr10EncoderFactory {
 
 private object MediaCodecListCompat {
     fun findHdr10Encoder(): MediaCodecInfo? {
-        val codecs = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
-        return codecs.firstOrNull { info ->
-            if (!info.isEncoder || !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, true) }) {
-                false
-            } else try {
+        val codecs = android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).codecInfos
+        return codecs.mapNotNull { info ->
+            if (!info.isEncoder || !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, true) }) return@mapNotNull null
+            try {
                 val caps = info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC)
                 val profiles = caps.profileLevels.map { it.profile }.toSet()
-                val main10 = profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) ||
-                    profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10)
+                val main10 = profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) || profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10)
                 val surface = caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                main10 && surface
-            } catch (_: Exception) { false }
-        }
+                if (!main10 || !surface) null else {
+                    val hardware = Build.VERSION.SDK_INT >= 29 && try { info.isHardwareAccelerated } catch (_: Exception) { false }
+                    info to hardware
+                }
+            } catch (_: Exception) { null }
+        }.sortedByDescending { it.second }.firstOrNull()?.first
     }
 }
 
-
-/** 29-byte Android HDR static info payload (SMPTE ST 2086 + CTA-861.3). */
 private object Hdr10StaticMetadata {
     fun create(): java.nio.ByteBuffer {
         val buffer = java.nio.ByteBuffer.allocate(29).order(java.nio.ByteOrder.BIG_ENDIAN)
-        buffer.put(0) // metadata descriptor ID
-        // Chromaticity coordinates are unsigned 16-bit values scaled by 50000.
+        buffer.put(0)
         fun xy(x: Double, y: Double) {
             buffer.putShort((x * 50000.0).toInt().toShort())
             buffer.putShort((y * 50000.0).toInt().toShort())
         }
-        // BT.2020 primaries and D65 white point.
-        xy(0.708, 0.292)
-        xy(0.170, 0.797)
-        xy(0.131, 0.046)
-        xy(0.3127, 0.3290)
-        buffer.putInt(10_000_000) // 1000 nits, in 1/10000-nit units
-        buffer.putInt(50)         // 0.005 nits
-        buffer.putShort(1000)     // MaxCLL
-        buffer.putShort(400)      // MaxFALL
+        xy(0.708, 0.292); xy(0.170, 0.797); xy(0.131, 0.046); xy(0.3127, 0.3290)
+        buffer.putInt(10_000_000); buffer.putInt(50); buffer.putShort(1000); buffer.putShort(400)
         buffer.flip()
         return buffer
     }
