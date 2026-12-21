@@ -4,10 +4,12 @@ import android.content.Context
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import android.os.Build
 
 /**
- * Reads the source video's declared stream properties before conversion.
- * This is input inspection only; it does not alter pixels or create HDR output.
+ * Inspects declared source colorimetry and HDR static metadata.
+ * Android's public MediaExtractor API exposes KEY_HDR_STATIC_INFO when available;
+ * it does not expose independent MP4 mdcv/clli box-presence flags on all releases.
  */
 data class SourceVideoInfo(
     val mime: String,
@@ -17,7 +19,8 @@ data class SourceVideoInfo(
     val colorStandard: Int?,
     val colorTransfer: Int?,
     val colorRange: Int?,
-    val isHdr10: Boolean,
+    val hasStaticHdrMetadata: Boolean,
+    val sourceType: String,
     val description: String
 )
 
@@ -37,16 +40,33 @@ object SourceVideoAnalyzer {
                 val standard = format.intOrNull(MediaFormat.KEY_COLOR_STANDARD)
                 val transfer = format.intOrNull(MediaFormat.KEY_COLOR_TRANSFER)
                 val range = format.intOrNull(MediaFormat.KEY_COLOR_RANGE)
-                val hdr10 = standard == MediaFormat.COLOR_STANDARD_BT2020 &&
-                    transfer == MediaFormat.COLOR_TRANSFER_ST2084
-                val profile = when {
-                    hdr10 -> "HDR10 / BT.2020 PQ (declared)"
+                val staticInfo = Build.VERSION.SDK_INT >= 24 &&
+                    format.containsKey(MediaFormat.KEY_HDR_STATIC_INFO) &&
+                    try { format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.remaining()?.let { it > 0 } == true }
+                    catch (_: Exception) { false }
+
+                val sourceType = when {
+                    mime.contains("dolby", ignoreCase = true) ||
+                        mime.contains("dvhe", ignoreCase = true) ||
+                        mime.contains("dvh1", ignoreCase = true) -> "Dolby Vision"
+                    transfer == MediaFormat.COLOR_TRANSFER_ST2084 &&
+                        standard == MediaFormat.COLOR_STANDARD_BT2020 -> "HDR10 / PQ (declared)"
                     transfer == MediaFormat.COLOR_TRANSFER_HLG -> "HLG (declared)"
-                    else -> "SDR or unspecified color metadata"
+                    transfer == MediaFormat.COLOR_TRANSFER_ST2084 -> "PQ transfer (HDR format not fully identified)"
+                    standard == null || transfer == null -> "SDR or unspecified (color metadata missing)"
+                    else -> "SDR / other"
                 }
+                val staticText = if (staticInfo) "present" else "not exposed"
+                val standardText = standard?.let(::colorStandardName) ?: "missing"
+                val transferText = transfer?.let(::colorTransferName) ?: "missing"
+                val rangeText = range?.let(::colorRangeName) ?: "missing"
+                val fpsText = frameRate?.let { "$it FPS" } ?: "FPS unknown"
+                val description = "$width × $height · $fpsText · $sourceType\n" +
+                    "Color primaries: $standardText · Transfer: $transferText · Range: $rangeText\n" +
+                    "HDR static metadata (MediaFormat): $staticText"
                 return SourceVideoInfo(
-                    mime, width, height, frameRate, standard, transfer, range, hdr10,
-                    "$width × $height · ${frameRate?.let { "$it FPS" } ?: "FPS unknown"} · $profile"
+                    mime, width, height, frameRate, standard, transfer, range,
+                    staticInfo, sourceType, description
                 )
             }
             return null
@@ -55,6 +75,27 @@ object SourceVideoAnalyzer {
         }
     }
 
+    private fun colorStandardName(value: Int): String = when (value) {
+        MediaFormat.COLOR_STANDARD_BT709 -> "BT.709"
+        MediaFormat.COLOR_STANDARD_BT601_PAL -> "BT.601 PAL"
+        MediaFormat.COLOR_STANDARD_BT601_NTSC -> "BT.601 NTSC"
+        MediaFormat.COLOR_STANDARD_BT2020 -> "BT.2020"
+        else -> "unknown ($value)"
+    }
+
+    private fun colorTransferName(value: Int): String = when (value) {
+        MediaFormat.COLOR_TRANSFER_SDR_VIDEO -> "SDR"
+        MediaFormat.COLOR_TRANSFER_ST2084 -> "SMPTE ST 2084 (PQ)"
+        MediaFormat.COLOR_TRANSFER_HLG -> "ARIB STD-B67 (HLG)"
+        else -> "unknown ($value)"
+    }
+
+    private fun colorRangeName(value: Int): String = when (value) {
+        MediaFormat.COLOR_RANGE_FULL -> "full"
+        MediaFormat.COLOR_RANGE_LIMITED -> "limited"
+        else -> "unknown ($value)"
+    }
+
     private fun MediaFormat.intOrNull(key: String): Int? =
-        if (containsKey(key)) getInteger(key) else null
+        if (containsKey(key)) try { getInteger(key) } catch (_: Exception) { null } else null
 }
