@@ -363,8 +363,10 @@ private fun HDRBoosterApp() {
                                     context, inputUri, outFile, outWidth, outHeight,
                                     (bitrate * 1_000_000f).toInt(),
                                     (100f + brightness * 9f).coerceIn(100f, 1000f),
-                                    (brightness / 100f * 2f).coerceIn(0f, 2f)
-                                ) { value -> exportProgress = value }
+                                    (brightness / 100f * 2f).coerceIn(0f, 2f),
+                                    onProgress = { value -> exportProgress = value },
+                                    onStage = { stage -> status = "HDR10: $stage..." }
+                                )
                             }
                             val values = ContentValues().apply {
                                 put(MediaStore.Video.Media.DISPLAY_NAME, "HDR_Booster_" + System.currentTimeMillis() + ".mp4")
