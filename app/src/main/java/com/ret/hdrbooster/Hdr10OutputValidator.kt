@@ -59,8 +59,11 @@ object Hdr10OutputValidator {
                 format.getInteger(MediaFormat.KEY_COLOR_STANDARD) else null
             val transfer = if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER))
                 format.getInteger(MediaFormat.KEY_COLOR_TRANSFER) else null
-            val staticHdr = Build.VERSION.SDK_INT >= 24 &&
-                format.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
+            val hdrInfo = if (Build.VERSION.SDK_INT >= 24 && format.containsKey(MediaFormat.KEY_HDR_STATIC_INFO))
+                format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate() else null
+            // CTA-861.3 descriptor: ID + primaries/white point + mastering
+            // luminance + MaxCLL/MaxFALL. Require the complete 29-byte payload.
+            val staticHdr = hdrInfo != null && hdrInfo.remaining() >= 29
 
             val main10 = profile == MediaCodecProfile.main10Hdr10() ||
                 profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
@@ -85,7 +88,7 @@ object Hdr10OutputValidator {
                 HdrValidationStatus.PASS ->
                     "HDR10 (PQ) MediaFormat gate passed. Independent mdcv/clli bitstream/container verification is still required."
                 HdrValidationStatus.METADATA_ERROR ->
-                    "METADATA_ERROR: Strict HDR10 requires static HDR metadata (mdcv + clli); output must not be labeled HDR10."
+                    "METADATA_ERROR: complete 29-byte HDR static metadata (MDCV + CLLI fields) is missing from the encoded MP4 track; output must not be labeled HDR10."
                 HdrValidationStatus.COLOR_ERROR -> gateResult.detail
                 HdrValidationStatus.PROFILE_ERROR -> gateResult.detail
             }
@@ -111,7 +114,9 @@ object Hdr10OutputValidator {
             val transfer = if (format.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) format.getInteger(MediaFormat.KEY_COLOR_TRANSFER) else null
             val hdrInfo = if (Build.VERSION.SDK_INT >= 24 && format.containsKey(MediaFormat.KEY_HDR_STATIC_INFO))
                 format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate() else null
-            val staticHdr = hdrInfo != null && hdrInfo.remaining() >= 25
+            // Require the full CTA-861.3 static metadata descriptor, including
+            // both mastering-display and content-light-level fields.
+            val staticHdr = hdrInfo != null && hdrInfo.remaining() >= 29
             val main10 = profile == MediaCodecProfile.main10Hdr10() ||
                 profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
             val gate = HdrValidationRules.evaluate(
@@ -127,7 +132,7 @@ object Hdr10OutputValidator {
             val message = if (gate.status == HdrValidationStatus.PASS) {
                 "Published container read-back passed: HEVC Main10, BT.2020, ST2084 PQ and HDR static info."
             } else when (gate.status) {
-                HdrValidationStatus.METADATA_ERROR -> "METADATA_ERROR: published container is missing HDR static info."
+                HdrValidationStatus.METADATA_ERROR -> "METADATA_ERROR: published MP4 track is missing the complete 29-byte HDR static metadata payload (MDCV + CLLI fields)."
                 else -> gate.detail
             }
             return Hdr10ValidationResult(gate.status == HdrValidationStatus.PASS, mime, profile, standard, transfer, staticHdr, message)
