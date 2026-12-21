@@ -258,6 +258,7 @@ private fun HDRBoosterApp() {
             if (video != null && deviceSupported) {
                 GoldPanel {
                     Text("◆ Active Code", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (coinBalance < 0) {
                     OutlinedTextField(
                         value = codeInput,
                         onValueChange = { codeInput = it.uppercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' || ch == '#' } },
@@ -300,6 +301,7 @@ private fun HDRBoosterApp() {
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)
                     ) {
                         Text(if (codeBusy) "CHECKING..." else "ACTIVATE CODE", fontWeight = FontWeight.ExtraBold)
+                    }
                     }
                     if (coinBalance >= 0) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
