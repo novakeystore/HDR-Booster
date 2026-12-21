@@ -95,14 +95,22 @@ class HdrEncoderMuxer(
                                 session.format.getInteger(MediaFormat.KEY_PROFILE)
                             )
                         }
-                        if (android.os.Build.VERSION.SDK_INT >= 24 &&
-                            !encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
-                        ) {
-                            val requestedHdrInfo = session.format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)
-                                ?: error("HDR10 static metadata was not configured on the encoder")
-                            val metadataCopy = requestedHdrInfo.duplicate()
-                            metadataCopy.position(0)
-                            encodedFormat.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, metadataCopy)
+                        if (android.os.Build.VERSION.SDK_INT >= 24) {
+                            val currentInfo = if (encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO))
+                                encodedFormat.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate()
+                            else null
+                            val currentBytes = currentInfo?.remaining() ?: 0
+                            if (currentBytes < 29) {
+                                val requestedInfo = session.format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)
+                                    ?: error("HDR10 static metadata was not configured on the encoder")
+                                val metadataCopy = requestedInfo.duplicate()
+                                metadataCopy.position(0)
+                                check(metadataCopy.remaining() == 29) {
+                                    "CTA-861.3 Type 0 HDR static info must be exactly 29 bytes"
+                                }
+                                encodedFormat.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, metadataCopy)
+                                android.util.Log.i("HDR10_MUXER", "restored hdr-static-info bytes=29 before addTrack")
+                            }
                         }
                         // Verify the final encoder output MediaFormat before adding the MP4 track.
                         // CTA-861.3 HDR static metadata contains mastering display and MaxCLL/MaxFALL data.
@@ -120,7 +128,11 @@ class HdrEncoderMuxer(
                         check(outputHdrInfo.remaining() >= 29) {
                             "Encoder output HDR10 static metadata is incomplete"
                         }
+                        check(encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)) {
+                            "Refusing addTrack: hdr-static-info is missing"
+                        }
                         videoTrack = localMuxer.addTrack(encodedFormat)
+                        android.util.Log.i("HDR10_MUXER", "addTrack received hdr-static-info")
                         for (sourceTrack in audioSourceTracks) {
                             audioTrackMap[sourceTrack] = localMuxer.addTrack(extractor.getTrackFormat(sourceTrack))
                         }
@@ -162,13 +174,40 @@ class HdrEncoderMuxer(
                     extractor.advance()
                 }
             }
-            finished = true
         } catch (error: Throwable) {
             failure = error
         } finally {
             try { extractor.release() } catch (_: Exception) { }
             try { localMuxer?.stop() } catch (_: Exception) { }
             try { localMuxer?.release() } catch (_: Exception) { }
+        }
+
+        // Verify the finalized MP4 through MediaExtractor, not just the in-memory format.
+        if (failure == null) {
+            val verify = MediaExtractor()
+            try {
+                verify.setDataSource(outputPath)
+                var videoVerified = false
+                for (track in 0 until verify.trackCount) {
+                    val trackFormat = verify.getTrackFormat(track)
+                    if (trackFormat.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/")) {
+                        val info = if (android.os.Build.VERSION.SDK_INT >= 24 &&
+                            trackFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
+                        ) trackFormat.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate() else null
+                        val bytes = info?.remaining() ?: 0
+                        android.util.Log.i("HDR10_MUXER", "final_mp4_hdr_static_info_bytes=$bytes")
+                        check(bytes >= 29) { "Final MP4 does not expose complete hdr-static-info" }
+                        videoVerified = true
+                        break
+                    }
+                }
+                check(videoVerified) { "Final MP4 video track was not found" }
+                finished = true
+            } catch (verifyError: Throwable) {
+                failure = verifyError
+            } finally {
+                try { verify.release() } catch (_: Exception) { }
+            }
         }
     }
 }
