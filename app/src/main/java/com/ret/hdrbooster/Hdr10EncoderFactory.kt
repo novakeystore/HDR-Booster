@@ -45,6 +45,12 @@ object Hdr10EncoderFactory {
             setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             setInteger(MediaFormat.KEY_PROFILE, profile)
+            // SMPTE ST 2086 static mastering-display metadata:
+            // BT.2020 primaries, D65 white point, 1000-nit mastering peak,
+            // 0.005-nit mastering minimum, MaxCLL 1000 and MaxFALL 400.
+            if (Build.VERSION.SDK_INT >= 24) {
+                setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, Hdr10StaticMetadata.create())
+            }
         }
 
         val codec = MediaCodec.createByCodecName(codecInfo.name)
@@ -75,5 +81,30 @@ private object MediaCodecListCompat {
                 main10 && surface
             } catch (_: Exception) { false }
         }
+    }
+}
+
+
+/** 25-byte Android HDR static info payload (SMPTE ST 2086 + CTA-861.3). */
+private object Hdr10StaticMetadata {
+    fun create(): java.nio.ByteBuffer {
+        val buffer = java.nio.ByteBuffer.allocate(25).order(java.nio.ByteOrder.BIG_ENDIAN)
+        buffer.put(0) // metadata descriptor ID
+        // Chromaticity coordinates are unsigned 16-bit values scaled by 50000.
+        fun xy(x: Double, y: Double) {
+            buffer.putShort((x * 50000.0).toInt().toShort())
+            buffer.putShort((y * 50000.0).toInt().toShort())
+        }
+        // BT.2020 primaries and D65 white point.
+        xy(0.708, 0.292)
+        xy(0.170, 0.797)
+        xy(0.131, 0.046)
+        xy(0.3127, 0.3290)
+        buffer.putInt(10_000_000) // 1000 nits, in 1/10000-nit units
+        buffer.putInt(50)         // 0.005 nits
+        buffer.putShort(1000)     // MaxCLL
+        buffer.putShort(400)      // MaxFALL
+        buffer.flip()
+        return buffer
     }
 }
