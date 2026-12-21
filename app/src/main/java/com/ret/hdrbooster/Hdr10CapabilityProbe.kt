@@ -15,30 +15,42 @@ data class Hdr10EncoderCapability(
 
 object Hdr10CapabilityProbe {
     fun findEncoder(): Hdr10EncoderCapability {
-        val candidates = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        // ALL_CODECS is intentional: some vendor codecs are omitted from the
+        // regular list even though they can be created by their codec name.
+        val candidates = MediaCodecList(MediaCodecList.ALL_CODECS).codecInfos
             .filter { it.isEncoder && it.supportedTypes.any { type -> type.equals("video/hevc", true) } }
 
-        for (codec in candidates) {
-            val caps = try { codec.getCapabilitiesForType("video/hevc") } catch (_: Exception) { continue }
+        var sawHevc = false
+        var sawSurface = false
+        val supported = candidates.mapNotNull { codec ->
+            val caps = try { codec.getCapabilitiesForType("video/hevc") } catch (_: Exception) { return@mapNotNull null }
+            sawHevc = true
             val profiles = caps.profileLevels.map { it.profile }.toSet()
             val main10 = profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) ||
                 profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10)
             val surface = caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            if (surface) sawSurface = true
+            if (!main10 || !surface) return@mapNotNull null
             val hdrEditing = Build.VERSION.SDK_INT >= 33 && try {
                 caps.isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_HdrEditing)
             } catch (_: Exception) { false }
+            val hardware = Build.VERSION.SDK_INT >= 29 && try { codec.isHardwareAccelerated } catch (_: Exception) { false }
+            Triple(codec, hdrEditing, hardware)
+        }.sortedByDescending { it.third }
 
-            if (main10 && surface) {
-                return Hdr10EncoderCapability(
-                    codec.name, true, hdrEditing, true, true,
-                    "HEVC Main10 profile + surface input advertised. Actual HDR10 output is verified after encoding."
-                )
-            }
+        val selected = supported.firstOrNull()
+        if (selected != null) {
+            return Hdr10EncoderCapability(
+                selected.first.name, true, selected.second, true, true,
+                "HEVC Main10 surface encoder found in the complete codec list. Hardware-first selection; output metadata is verified after encoding."
+            )
         }
 
-        return Hdr10EncoderCapability(
-            null, false, false, false, false,
-            "No HEVC Main10 encoder with surface input was advertised by this device."
-        )
+        val reason = when {
+            !sawHevc -> "Android did not expose any HEVC encoder in the complete codec list."
+            !sawSurface -> "HEVC encoders were found, but none advertised surface input."
+            else -> "HEVC encoders were found, but none advertised a Main10 profile with surface input."
+        }
+        return Hdr10EncoderCapability(null, false, false, sawSurface, false, reason)
     }
 }
