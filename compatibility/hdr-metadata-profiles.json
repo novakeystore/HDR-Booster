@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "id": "hdr10-1000-400",
+      "masteringMaxNits": 1000,
+      "masteringMinNits": 0.005,
+      "maxCllNits": 1000,
+      "maxFallNits": 400
+    },
+    {
+      "id": "hdr10-1000-200",
+      "masteringMaxNits": 1000,
+      "masteringMinNits": 0.005,
+      "maxCllNits": 1000,
+      "maxFallNits": 200
+    },
+    {
+      "id": "hdr10-4000-1000",
+      "masteringMaxNits": 4000,
+      "masteringMinNits": 0.005,
+      "maxCllNits": 4000,
+      "maxFallNits": 1000
+    },
+    {
+      "id": "hdr10-10000-4000",
+      "masteringMaxNits": 10000,
+      "masteringMinNits": 0.005,
+      "maxCllNits": 10000,
+      "maxFallNits": 4000
+    }
+  ]
+}
