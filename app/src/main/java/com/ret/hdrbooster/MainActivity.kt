@@ -107,8 +107,18 @@ private fun HDRBoosterApp() {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val buttonInteractions = remember { MutableInteractionSource() }
-    val hdrCapability = remember { Hdr10CapabilityProbe.findEncoder() }
-    val renderCapability = remember { HdrRenderPreflight.inspect() }
+    var preflightComplete by remember { mutableStateOf(false) }
+    var hdrCapability by remember { mutableStateOf(Hdr10EncoderCapability(null, false, false, false, false, "Compatibility check has not completed")) }
+    var renderCapability by remember { mutableStateOf(HdrRenderCapability(false, false, false, "Compatibility check has not completed")) }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(5_000)
+        val result = withContext(Dispatchers.Default) {
+            Hdr10CapabilityProbe.findEncoder() to HdrRenderPreflight.inspect()
+        }
+        hdrCapability = result.first
+        renderCapability = result.second
+        preflightComplete = true
+    }
     var video by remember { mutableStateOf<Uri?>(null) }
     var durationMs by remember { mutableLongStateOf(0L) }
     var previewFrame by remember { mutableStateOf<Bitmap?>(null) }
@@ -176,7 +186,7 @@ private fun HDRBoosterApp() {
         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
     }
     val estimatedMb = if (durationMs > 0) bitrate * (durationMs / 1000f) / 8f * 1.05f else 0f
-    val deviceSupported = hdrCapability.supported && renderCapability.supported
+    val deviceSupported = preflightComplete && hdrCapability.supported && renderCapability.supported
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Panel)) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF111111), Color.Black))).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -253,14 +263,21 @@ private fun HDRBoosterApp() {
             GoldPanel {
                 Text("◆ Device Compatibility", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    if (deviceSupported) "DEVICE SUPPORTED" else "DEVICES NOT SUPPORTED",
-                    color = if (deviceSupported) Color(0xFF8FE3B0) else Color(0xFFFF6B6B),
+                    when {
+                        !preflightComplete -> "CHECKING HDR10 COMPATIBILITY..."
+                        deviceSupported -> "HDR10 SUPPORTED"
+                        else -> "HDR10 NOT SUPPORTED"
+                    },
+                    color = if (!preflightComplete) Gold else if (deviceSupported) Color(0xFF8FE3B0) else Color(0xFFFF6B6B),
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 16.sp
                 )
                 Text(
-                    if (deviceSupported) "This device supports the HDR10 export requirements."
-                    else "HDR10 export is unavailable on this device. No video will be exported.",
+                    when {
+                        !preflightComplete -> "Please wait while Make HDR checks this device. This usually takes about 5 seconds."
+                        deviceSupported -> "Your device passed the HDR10 capability checks. HDR10 export can be attempted."
+                        else -> "Your device did not pass the required HDR10 checks. HDR10 export is unavailable."
+                    },
                     color = Color.Gray,
                     fontSize = 11.sp
                 )
