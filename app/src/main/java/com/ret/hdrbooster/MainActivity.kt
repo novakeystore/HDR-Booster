@@ -17,6 +17,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -98,6 +105,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun HDRBoosterApp() {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val hdrCapability = remember { Hdr10CapabilityProbe.findEncoder() }
     val renderCapability = remember { HdrRenderPreflight.inspect() }
     var video by remember { mutableStateOf<Uri?>(null) }
@@ -289,7 +297,7 @@ private fun HDRBoosterApp() {
                         )
                     )
                     Button(
-                        onClick = {
+                        onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove);
                             if (!codeBusy && codeInput.isNotBlank()) {
                                 codeBusy = true
                                 codeMessage = "Checking code online…"
@@ -313,7 +321,7 @@ private fun HDRBoosterApp() {
                             }
                         },
                         enabled = !codeBusy && codeInput.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp).pressFeel(),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)
                     ) {
                         Text(if (codeBusy) "CHECKING..." else "ACTIVATE CODE", fontWeight = FontWeight.ExtraBold)
@@ -335,17 +343,18 @@ private fun HDRBoosterApp() {
                                 codeMessage = "Enter your next Active Code"
                                 preferences.edit().remove("active_code").apply()
                             },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().pressFeel(),
                             border = BorderStroke(1.dp, Gold),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
                         ) { Text("CHANGE CODE", fontWeight = FontWeight.Bold) }
                     }
                     Button(
                         onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val intent = Intent(Intent.ACTION_VIEW, AndroidUri.parse("https://t.me/qualityvdatPP"))
                             context.startActivity(intent)
                         },
-                        modifier = Modifier.fillMaxWidth().height(60.dp),
+                        modifier = Modifier.fillMaxWidth().height(60.dp).pressFeel(),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
                         shape = RoundedCornerShape(16.dp)
                     ) {
@@ -356,6 +365,7 @@ private fun HDRBoosterApp() {
             }
 
             Button(onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 val inputUri = video
                 if (inputUri != null && !exporting && coinBalance > 0 && activeCode.isNotBlank()) {
                     exporting = true
@@ -445,7 +455,7 @@ private fun HDRBoosterApp() {
                     }
                 }
             }, enabled = video != null && !exporting && deviceSupported && coinBalance > 0 && activeCode.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(58.dp),
+                modifier = Modifier.fillMaxWidth().height(58.dp).pressFeel(),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black, disabledContainerColor = Color(0xFF4B3A1B), disabledContentColor = Gold),
                 shape = RoundedCornerShape(18.dp)) {
                 Text(if (exporting) "MAKING HDR " + (exportProgress * 100).toInt() + "%" else if (coinBalance < 0) "ACTIVATE CODE TO EXPORT" else if (coinBalance == 0) "0 COIN · CHANGE CODE" else "MAKE HDR · 1 COIN", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
@@ -457,7 +467,7 @@ private fun HDRBoosterApp() {
                     title = { Text("EXPORT SUCCESSFUL", color = Gold, fontWeight = FontWeight.ExtraBold) },
                     text = { Text("Your HDR Effect video has been saved to Gallery → Movies → Make HDR.\n\nCoins remaining: $coinBalance") },
                     confirmButton = {
-                        TextButton(onClick = { showExportSuccess = false }) {
+                        TextButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExportSuccess = false }, modifier = Modifier.pressFeel()) {
                             Text("OK", color = Gold, fontWeight = FontWeight.Bold)
                         }
                     },
@@ -485,5 +495,21 @@ private fun ResolutionChoice(label: String, selected: Boolean, modifier: Modifie
         Box(Modifier.padding(vertical = 15.dp, horizontal = 6.dp), contentAlignment = Alignment.Center) {
             Text(label, color = if (selected) Gold else Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
         }
+    }
+}
+
+
+@Composable
+private fun Modifier.pressFeel(): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 650f),
+        label = "buttonPressScale"
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
     }
 }
