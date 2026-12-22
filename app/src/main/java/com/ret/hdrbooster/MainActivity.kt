@@ -34,9 +34,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.ContentScale
 import java.io.File
 
-private val Gold = Color(0xFFFFC84A)
-private val DeepGold = Color(0xFFB87812)
-private val Panel = Color(0xFF151515)
+private val Gold = Color(0xFFFFE600)
+private val DeepGold = Color(0xFFFF9800)
+private val Panel = Color(0xFF111111)
 private val Ink = Color(0xFF050505)
 
 /**
@@ -172,11 +172,11 @@ private fun HDRBoosterApp() {
     MaterialTheme(colorScheme = darkColorScheme(primary = Gold, background = Ink, surface = Panel)) {
         Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF111111), Color.Black))).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                Text("RET ◈", color = Gold, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                Text("◉", color = Gold, fontSize = 23.sp, fontWeight = FontWeight.Black)
                 Spacer(Modifier.width(10.dp))
-                Text("HDR", color = Gold, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Make", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(5.dp))
-                Text("Booster", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                Text("HDR", color = Gold, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
             }
             Surface(Modifier.fillMaxWidth().height(210.dp).clickable {
                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
@@ -361,7 +361,7 @@ private fun HDRBoosterApp() {
                     exporting = true
                     exportProgress = 0f
                     status = "Starting HDR Effect export..."
-                    val outFile = File(context.cacheDir, "hdr_booster_" + System.currentTimeMillis() + ".mp4")
+                    val outFile = File(context.cacheDir, "make_hdr_" + System.currentTimeMillis() + ".mp4")
                     // Keep the detected source dimensions. Encoder requires even dimensions.
                     val outWidth = sourceWidth - (sourceWidth % 2)
                     val outHeight = sourceHeight - (sourceHeight % 2)
@@ -384,9 +384,9 @@ private fun HDRBoosterApp() {
                                 )
                             }
                             val values = ContentValues().apply {
-                                put(MediaStore.Video.Media.DISPLAY_NAME, "HDR_Booster_" + System.currentTimeMillis() + ".mp4")
+                                put(MediaStore.Video.Media.DISPLAY_NAME, "Make_HDR_" + System.currentTimeMillis() + ".mp4")
                                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/HDR Booster")
+                                put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/Make HDR")
                                 put(MediaStore.Video.Media.IS_PENDING, 1)
                             }
                             val savedUri = context.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
@@ -430,14 +430,14 @@ private fun HDRBoosterApp() {
                                     error("Internet or coin verification failed. Export was removed.")
                                 }
                                 coinBalance = charged.balance
-                                status = "HDR Effect exported · Saved in Movies / HDR Booster"
+                                status = "HDR Effect exported · Saved in Movies / Make HDR"
                                 showExportSuccess = true
                             } catch (failure: Throwable) {
                                 context.contentResolver.delete(savedUri, null, null)
                                 throw failure
                             }
                         } catch (failure: Throwable) {
-                            status = "HDR10 export failed: " + (failure.message ?: "Unknown error")
+                            status = "Make HDR export failed: " + (failure.message ?: "Unknown error")
                         } finally {
                             outFile.delete()
                             exporting = false
@@ -448,14 +448,14 @@ private fun HDRBoosterApp() {
                 modifier = Modifier.fillMaxWidth().height(58.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black, disabledContainerColor = Color(0xFF4B3A1B), disabledContentColor = Gold),
                 shape = RoundedCornerShape(18.dp)) {
-                Text(if (exporting) "CONVERTING HDR10 " + (exportProgress * 100).toInt() + "%" else if (coinBalance < 0) "ACTIVATE CODE TO EXPORT" else if (coinBalance == 0) "0 COIN · CHANGE CODE" else "CONVERT TO HDR10 · 1 COIN", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (exporting) "MAKING HDR " + (exportProgress * 100).toInt() + "%" else if (coinBalance < 0) "ACTIVATE CODE TO EXPORT" else if (coinBalance == 0) "0 COIN · CHANGE CODE" else "MAKE HDR · 1 COIN", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             }
             if (exporting) LinearProgressIndicator(progress = { exportProgress }, modifier = Modifier.fillMaxWidth(), color = Gold)
             if (showExportSuccess) {
                 AlertDialog(
                     onDismissRequest = { showExportSuccess = false },
                     title = { Text("EXPORT SUCCESSFUL", color = Gold, fontWeight = FontWeight.ExtraBold) },
-                    text = { Text("Your HDR Effect video has been saved to Gallery → Movies → HDR Booster.\n\nCoins remaining: $coinBalance") },
+                    text = { Text("Your HDR Effect video has been saved to Gallery → Movies → Make HDR.\n\nCoins remaining: $coinBalance") },
                     confirmButton = {
                         TextButton(onClick = { showExportSuccess = false }) {
                             Text("OK", color = Gold, fontWeight = FontWeight.Bold)
