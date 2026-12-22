@@ -65,16 +65,27 @@ object SdrToHdr10Pipeline {
         }
         lateinit var shader: String
         runStage("HDR shader loading") { shader = HdrExternalShader.load(context) }
+        val outputSize = run {
+            var selected: Pair<Int, Int>? = null
+            runStage("Selecting supported output resolution") {
+                selected = Hdr10EncoderFactory.selectSupportedSize(width, height, targetFrameRate)
+            }
+            selected!!
+        }
+        val outputWidth = outputSize.first
+        val outputHeight = outputSize.second
         lateinit var encoder: Hdr10EncoderSession
-        runStage("HEVC Main10 encoder setup") { encoder = Hdr10EncoderFactory.create(width, height, bitrate, targetFrameRate) }
+        runStage("HEVC Main10 encoder setup") {
+            encoder = Hdr10EncoderFactory.create(outputWidth, outputHeight, bitrate, targetFrameRate)
+        }
         val quirkLookup = DeviceMetadataQuirkStore(context).lookup()
-        onStage(if (quirkLookup.cacheHit && quirkLookup.needsMetadataInject) "Device metadata fallback cache hit" else "Device metadata capability check")
+        onStage("Device HDR10 encoder capability confirmed")
         var renderer: HdrEglSurfaceRenderer? = null
         var muxer: HdrEncoderMuxer? = null
         try {
             runStage("HDR EGL renderer setup") {
                 renderer = HdrEglSurfaceRenderer(
-                    encoder.inputSurface, width, height, shader, peakLuminanceNits, exposure
+                    encoder.inputSurface, outputWidth, outputHeight, shader, peakLuminanceNits, exposure
                 )
             }
             runStage("Encoder and muxer startup") {
