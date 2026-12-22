@@ -1,7 +1,7 @@
 name: Android APK Build
 on:
   push:
-    branches: [ main ]
+    branches: [ main, hdr10-device-preflight ]
   workflow_dispatch:
 permissions:
   contents: read
