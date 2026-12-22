@@ -19,6 +19,24 @@ data class Hdr10EncoderSession(
 }
 
 object Hdr10EncoderFactory {
+    /**
+     * Selects the largest aspect-ratio-preserving even output size that at least
+     * one hardware Main10 surface encoder advertises for the requested frame rate.
+     */
+    fun selectSupportedSize(width: Int, height: Int, frameRate: Int): Pair<Int, Int> {
+        require(width >= 2 && height >= 2 && frameRate > 0)
+        val scales = listOf(1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.33, 0.25)
+        for (scale in scales) {
+            val candidateWidth = ((width * scale).toInt() / 2) * 2
+            val candidateHeight = ((height * scale).toInt() / 2) * 2
+            if (candidateWidth < 2 || candidateHeight < 2) continue
+            if (MediaCodecListCompat.findHdr10Encoder(candidateWidth, candidateHeight, frameRate) != null) {
+                return candidateWidth to candidateHeight
+            }
+        }
+        throw IllegalStateException("No hardware HEVC Main10 encoder supports this video size and frame rate")
+    }
+
     fun create(width: Int, height: Int, bitrate: Int, frameRate: Int = 60): Hdr10EncoderSession {
         require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
         require(bitrate > 0 && frameRate > 0)
