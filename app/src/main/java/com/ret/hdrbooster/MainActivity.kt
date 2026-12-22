@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
 private fun HDRBoosterApp() {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val buttonInteractions = remember { MutableInteractionSource() }
     val hdrCapability = remember { Hdr10CapabilityProbe.findEncoder() }
     val renderCapability = remember { HdrRenderPreflight.inspect() }
     var video by remember { mutableStateOf<Uri?>(null) }
@@ -321,7 +322,8 @@ private fun HDRBoosterApp() {
                             }
                         },
                         enabled = !codeBusy && codeInput.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth().height(52.dp).pressFeel(),
+                        modifier = Modifier.fillMaxWidth().height(52.dp).pressFeel(buttonInteractions),
+                        interactionSource = buttonInteractions,
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black)
                     ) {
                         Text(if (codeBusy) "CHECKING..." else "ACTIVATE CODE", fontWeight = FontWeight.ExtraBold)
@@ -500,8 +502,7 @@ private fun ResolutionChoice(label: String, selected: Boolean, modifier: Modifie
 
 
 @Composable
-private fun Modifier.pressFeel(): Modifier {
-    val source = remember { MutableInteractionSource() }
+private fun Modifier.pressFeel(source: MutableInteractionSource): Modifier {
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) 0.96f else 1f,
