@@ -37,7 +37,7 @@ object Hdr10EncoderFactory {
         throw IllegalStateException("No hardware HEVC Main10 encoder supports this video size and frame rate")
     }
 
-    fun create(width: Int, height: Int, bitrate: Int, frameRate: Int = 60, includeStaticMetadata: Boolean = true): Hdr10EncoderSession {
+    fun create(width: Int, height: Int, bitrate: Int, frameRate: Int = 60, includeStaticMetadata: Boolean = true, metadataProfile: AutoHdrCompatibility.MetadataProfile? = null): Hdr10EncoderSession {
         require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
         require(bitrate > 0 && frameRate > 0)
         check(Build.VERSION.SDK_INT >= 29) { "HDR10 surface encoding requires Android 10 or later" }
@@ -58,7 +58,7 @@ object Hdr10EncoderFactory {
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             setInteger(MediaFormat.KEY_PROFILE, profile)
             if (includeStaticMetadata && Build.VERSION.SDK_INT >= 24) {
-                val hdrStaticInfo = Hdr10StaticMetadata.create()
+                val hdrStaticInfo = Hdr10StaticMetadata.create(metadataProfile)
                 require(hdrStaticInfo.remaining() == 29) {
                     "CTA-861.3 Type 0 HDR static metadata must be exactly 29 bytes"
                 }
@@ -123,15 +123,17 @@ private object MediaCodecListCompat {
  */
 internal object Hdr10StaticMetadata {
     private const val PAYLOAD_BYTES = 29
-    private const val MAX_MASTERING_LUMINANCE_0_0001_NITS = 10_000_000 // 1000 nits
-    private const val MIN_MASTERING_LUMINANCE_0_0001_NITS = 50        // 0.005 nits
-    private const val PRESET_MAX_CLL_NITS = 1000
-    private const val PRESET_MAX_FALL_NITS = 400
-
-    fun create(): java.nio.ByteBuffer {
-        require(PRESET_MAX_CLL_NITS in 1..0xFFFF)
-        require(PRESET_MAX_FALL_NITS in 1..PRESET_MAX_CLL_NITS)
-        require(MAX_MASTERING_LUMINANCE_0_0001_NITS > MIN_MASTERING_LUMINANCE_0_0001_NITS)
+    fun create(profile: AutoHdrCompatibility.MetadataProfile? = null): java.nio.ByteBuffer {
+        val selected = profile ?: AutoHdrCompatibility.MetadataProfile(
+            "hdr10-1000-400", 1000, 0.005, 1000, 400, "bundled-preset"
+        )
+        require(selected.masteringMaxNits in 100..10000)
+        require(selected.masteringMinNits >= 0.0 && selected.masteringMinNits < selected.masteringMaxNits)
+        require(selected.maxCllNits in 1..0xFFFF)
+        require(selected.maxFallNits in 1..selected.maxCllNits)
+        val maxMastering = (selected.masteringMaxNits.toLong() * 10000L)
+        val minMastering = (selected.masteringMinNits * 10000.0).toLong()
+        require(maxMastering <= Int.MAX_VALUE && minMastering >= 0L)
 
         val buffer = java.nio.ByteBuffer.allocate(PAYLOAD_BYTES)
             .order(java.nio.ByteOrder.BIG_ENDIAN)
@@ -146,10 +148,10 @@ internal object Hdr10StaticMetadata {
         xy(0.170, 0.797)
         xy(0.131, 0.046)
         xy(0.3127, 0.3290)
-        buffer.putInt(MAX_MASTERING_LUMINANCE_0_0001_NITS)
-        buffer.putInt(MIN_MASTERING_LUMINANCE_0_0001_NITS)
-        buffer.putShort(PRESET_MAX_CLL_NITS.toShort())
-        buffer.putShort(PRESET_MAX_FALL_NITS.toShort())
+        buffer.putInt(maxMastering.toInt())
+        buffer.putInt(minMastering.toInt())
+        buffer.putShort(selected.maxCllNits.toShort())
+        buffer.putShort(selected.maxFallNits.toShort())
         buffer.flip()
         check(buffer.remaining() == PAYLOAD_BYTES) { "Invalid CTA-861.3 static metadata payload size" }
         return buffer
