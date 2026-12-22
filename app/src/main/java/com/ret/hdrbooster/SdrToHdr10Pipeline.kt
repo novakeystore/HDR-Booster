@@ -107,7 +107,7 @@ object SdrToHdr10Pipeline {
                 check(validation.valid) { validation.message }
                 check(output.length() > 0L) { "HDR10 output file is empty" }
             }
-            onStage("HDR10 validation passed")
+            onStage(if (validation.hasStaticHdrMetadata) "HDR10 validation passed" else "Genuine HDR PQ fallback passed · limited metadata")
             return Hdr10PipelineResult(output, decoded.decodedFrames, decoded.durationUs, validation)
         } catch (error: Throwable) {
             try { output.delete() } catch (_: Exception) { }
