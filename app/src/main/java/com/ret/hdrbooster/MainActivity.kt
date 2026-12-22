@@ -421,7 +421,7 @@ private fun HDRBoosterApp() {
                 if (inputUri != null && !exporting && coinBalance > 0 && activeCode.isNotBlank()) {
                     exporting = true
                     exportProgress = 0f
-                    status = "Starting HDR Effect export..."
+                    status = "Starting genuine HDR10 export..."
                     val outFile = File(context.cacheDir, "make_hdr_" + System.currentTimeMillis() + ".mp4")
                     // Keep the detected source dimensions. Encoder requires even dimensions.
                     val outWidth = sourceWidth - (sourceWidth % 2)
@@ -434,14 +434,18 @@ private fun HDRBoosterApp() {
                             if (onlineBalance.balance < 1) { coinBalance = 0; error("0 Coin. Change Code to continue.") }
                             coinBalance = onlineBalance.balance
                             withContext(Dispatchers.IO) {
-                                HdrEffectExportPipeline.render(
+                                SdrToHdr10Pipeline.render(
                                     context = context,
                                     input = inputUri,
                                     output = outFile,
+                                    width = outWidth,
+                                    height = outHeight,
                                     bitrate = (bitrate * 1_000_000f).toInt(),
                                     peakLuminanceNits = peakBrightnessNits,
+                                    exposure = brightness.coerceIn(-2f, 2f),
+                                    targetFrameRate = outputFps,
                                     onProgress = { value -> exportProgress = value },
-                                    onStage = { stage -> status = "HDR Effect: $stage..." }
+                                    onStage = { stage -> status = "HDR10: $stage..." }
                                 )
                             }
                             val values = ContentValues().apply {
@@ -455,6 +459,12 @@ private fun HDRBoosterApp() {
                             try {
                                 val expectedBytes = outFile.length()
                                 check(expectedBytes > 0L) { "HDR10 output file is empty" }
+                                val hdrValidation = withContext(Dispatchers.IO) {
+                                    Hdr10OutputValidator.inspect(outFile)
+                                }
+                                check(hdrValidation.valid) {
+                                    "HDR10 validation failed: ${hdrValidation.message}"
+                                }
                                 val copiedBytes = withContext(Dispatchers.IO) {
                                     context.contentResolver.openOutputStream(savedUri, "w")?.use { output ->
                                         outFile.inputStream().use { input -> input.copyTo(output) }
@@ -483,7 +493,13 @@ private fun HDRBoosterApp() {
                                     } ?: false
                                 }
                                 check(galleryVerified) { "Gallery verification failed. The video was not fully published." }
-                                status = "Confirming saved video in Gallery..."
+                                val publishedHdrValidation = withContext(Dispatchers.IO) {
+                                    Hdr10OutputValidator.inspect(context, savedUri)
+                                }
+                                check(publishedHdrValidation.valid) {
+                                    "Saved Gallery video failed HDR10 validation: ${publishedHdrValidation.message}"
+                                }
+                                status = "Confirming genuine HDR10 video in Gallery..."
                                 val exportId = java.util.UUID.randomUUID().toString()
                                 val charged = withContext(Dispatchers.IO) { CoinApi.request("consume_export", activeCode, exportId) }
                                 if (!charged.success) {
@@ -491,7 +507,7 @@ private fun HDRBoosterApp() {
                                     error("Internet or coin verification failed. Export was removed.")
                                 }
                                 coinBalance = charged.balance
-                                status = "HDR Effect exported · Saved in Movies / Make HDR"
+                                status = "HDR10 exported · Saved in Movies / Make HDR"
                                 showExportSuccess = true
                             } catch (failure: Throwable) {
                                 context.contentResolver.delete(savedUri, null, null)
@@ -517,7 +533,7 @@ private fun HDRBoosterApp() {
                 AlertDialog(
                     onDismissRequest = { showExportSuccess = false },
                     title = { Text("EXPORT SUCCESSFUL", color = Gold, fontWeight = FontWeight.ExtraBold) },
-                    text = { Text("Your HDR Effect video has been saved to Gallery → Movies → Make HDR.\n\nCoins remaining: $coinBalance") },
+                    text = { Text("Your verified HDR10 video has been saved to Gallery → Movies → Make HDR.\n\nCoins remaining: $coinBalance") },
                     confirmButton = {
                         TextButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExportSuccess = false }, modifier = Modifier.pressFeel(buttonInteractions), interactionSource = buttonInteractions) {
                             Text("OK", color = Gold, fontWeight = FontWeight.Bold)
