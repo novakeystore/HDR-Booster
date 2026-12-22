@@ -66,7 +66,6 @@ class HdrEncoderMuxer(
                 when {
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         check(localMuxer == null) { "Encoder output format changed more than once" }
-                        localMuxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                         // Never synthesize HDR signaling in the muxer. The encoder's
                         // actual output format must carry its own HDR10 declarations.
                         val encodedFormat = session.codec.outputFormat
@@ -84,11 +83,12 @@ class HdrEncoderMuxer(
                                 "Encoder output omitted HDR static metadata; refusing to inject synthetic metadata"
                             }
                         }
+                        // Create exactly one muxer, after HDR format validation. Opening the same
+                        // output path more than once can truncate/corrupt the MP4.
+                        val muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                        localMuxer = muxer
                         if (sourceRotation in setOf(90, 180, 270)) {
-                            localMuxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                            localMuxer.setOrientationHint(sourceRotation)
-                        } else {
-                            localMuxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                            muxer.setOrientationHint(sourceRotation)
                         }
                         // Verify the final encoder output MediaFormat before adding the MP4 track.
                         // CTA-861.3 HDR static metadata contains mastering display and MaxCLL/MaxFALL data.
