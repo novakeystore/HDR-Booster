@@ -356,13 +356,43 @@ private fun HDRBoosterApp() {
                             val intent = Intent(Intent.ACTION_VIEW, AndroidUri.parse("https://t.me/qualityvdatPP"))
                             context.startActivity(intent)
                         },
-                        modifier = Modifier.fillMaxWidth().height(60.dp).pressFeel(),
+                        modifier = Modifier.fillMaxWidth(0.78f).height(48.dp).pressFeel(),
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                        Text("🛒  BUY CODE", fontSize = 19.sp, fontWeight = FontWeight.Black)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Canvas(Modifier.size(23.dp)) {
+                                drawCircle(Color(0xFF229ED9))
+                                val plane = Path().apply {
+                                    moveTo(size.width * 0.18f, size.height * 0.48f)
+                                    lineTo(size.width * 0.82f, size.height * 0.22f)
+                                    lineTo(size.width * 0.65f, size.height * 0.82f)
+                                    lineTo(size.width * 0.48f, size.height * 0.62f)
+                                    lineTo(size.width * 0.39f, size.height * 0.73f)
+                                    lineTo(size.width * 0.40f, size.height * 0.56f)
+                                    close()
+                                }
+                                drawPath(plane, Color.White)
+                                drawLine(
+                                    Color(0xFF229ED9),
+                                    androidx.compose.ui.geometry.Offset(size.width * 0.40f, size.height * 0.56f),
+                                    androidx.compose.ui.geometry.Offset(size.width * 0.68f, size.height * 0.36f),
+                                    strokeWidth = 1.2.dp.toPx()
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Box(Modifier.width(1.dp).height(23.dp).background(Color.Black.copy(alpha = 0.65f)))
+                            Spacer(Modifier.width(10.dp))
+                            Text("BUY CODE", fontSize = 16.sp, fontWeight = FontWeight.Black)
+                            Spacer(Modifier.width(5.dp))
+                            Text("›", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
-                    Text("Buy your activation code via Telegram @qualityvdatPP", color = Color.Gray, fontSize = 10.sp)
                 }
             }
 
