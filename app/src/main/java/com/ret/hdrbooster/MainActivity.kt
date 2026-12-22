@@ -360,7 +360,7 @@ private fun HDRBoosterApp() {
                 if (inputUri != null && !exporting && coinBalance > 0 && activeCode.isNotBlank()) {
                     exporting = true
                     exportProgress = 0f
-                    status = "Starting SDR → HDR10 conversion with original video settings..."
+                    status = "Starting HDR Effect export..."
                     val outFile = File(context.cacheDir, "hdr_booster_" + System.currentTimeMillis() + ".mp4")
                     // Keep the detected source dimensions. Encoder requires even dimensions.
                     val outWidth = sourceWidth - (sourceWidth % 2)
@@ -373,12 +373,12 @@ private fun HDRBoosterApp() {
                             if (onlineBalance.balance < 1) { coinBalance = 0; error("0 Coin. Change Code to continue.") }
                             coinBalance = onlineBalance.balance
                             withContext(Dispatchers.IO) {
-                                SdrToHdr10Pipeline.render(
-                                    context, inputUri, outFile, outWidth, outHeight,
-                                    (bitrate * 1_000_000f).toInt(),
-                                    peakBrightnessNits,
-                                    (brightness / 100f * 2f).coerceIn(0f, 2f),
-                                    targetFrameRate = outputFps,
+                                HdrEffectExportPipeline.render(
+                                    context = context,
+                                    input = inputUri,
+                                    output = outFile,
+                                    bitrate = (bitrate * 1_000_000f).toInt(),
+                                    peakLuminanceNits = peakBrightnessNits,
                                     onProgress = { value -> exportProgress = value },
                                     onStage = { stage -> status = "HDR Effect: $stage..." }
                                 )
@@ -422,13 +422,7 @@ private fun HDRBoosterApp() {
                                     } ?: false
                                 }
                                 check(galleryVerified) { "Gallery verification failed. The video was not fully published." }
-                                status = "Re-reading Gallery container metadata..."
-                                val containerValidation = withContext(Dispatchers.IO) {
-                                    Hdr10OutputValidator.inspect(context, savedUri)
-                                }
-                                check(containerValidation.valid) {
-                                    "METADATA_ERROR: Gallery container read-back failed: " + containerValidation.message
-                                }
+                                status = "Confirming saved video in Gallery..."
                                 val exportId = java.util.UUID.randomUUID().toString()
                                 val charged = withContext(Dispatchers.IO) { CoinApi.request("consume_export", activeCode, exportId) }
                                 if (!charged.success) {
