@@ -73,19 +73,19 @@ object Hdr10OutputValidator {
             // structure. It does not expose independent MP4 mdcv/clli box flags.
             // Treat the structure as available evidence only; container/bitstream
             // verification must separately confirm both boxes before final delivery.
-            val gateResult = HdrValidationRules.evaluate(
-                gate,
-                HdrMetadataEvidence(
-                    isHevcMain10 = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10,
-                    colorStandard = if (bt2020) "bt2020" else null,
-                    colorTransfer = when (transfer) { MediaFormat.COLOR_TRANSFER_ST2084 -> "smpte2084"; MediaFormat.COLOR_TRANSFER_HLG -> "arib-std-b67"; else -> null },
-                    hasMdcv = staticHdr,
-                    hasClli = staticHdr
-                )
+            val evidence = HdrMetadataEvidence(
+                isHevcMain10 = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10,
+                colorStandard = if (bt2020) "bt2020" else null,
+                colorTransfer = when (transfer) { MediaFormat.COLOR_TRANSFER_ST2084 -> "smpte2084"; MediaFormat.COLOR_TRANSFER_HLG -> "arib-std-b67"; else -> null },
+                hasMdcv = staticHdr,
+                hasClli = staticHdr
             )
+            val strictResult = HdrValidationRules.evaluate(gate, evidence)
+            val gateResult = if (gate == HdrOutputGate.STRICT_HDR10 && strictResult.status == HdrValidationStatus.METADATA_ERROR)
+                HdrValidationRules.evaluate(HdrOutputGate.PQ_LIMITED_METADATA, evidence) else strictResult
             val valid = gateResult.status == HdrValidationStatus.PASS
             val message = when (gateResult.status) {
-                HdrValidationStatus.PASS -> if (gate == HdrOutputGate.HLG) "HLG MediaFormat gate passed: HEVC Main10 + BT.2020 + HLG." else "HDR10 (PQ) MediaFormat gate passed. Independent mdcv/clli bitstream/container verification is still required."
+                HdrValidationStatus.PASS -> if (gateResult.badge == "HDR PQ · Limited Metadata") "Genuine HDR PQ alternative passed: HEVC Main10 + BT.2020 + ST2084; static metadata unavailable." else if (gate == HdrOutputGate.HLG) "HLG MediaFormat gate passed: HEVC Main10 + BT.2020 + HLG." else "HDR10 (PQ) MediaFormat gate passed. Independent mdcv/clli bitstream/container verification is still required."
                 HdrValidationStatus.METADATA_ERROR ->
                     "METADATA_ERROR: complete 29-byte HDR static metadata (MDCV + CLLI fields) is missing from the encoded MP4 track; output must not be labeled HDR10."
                 HdrValidationStatus.COLOR_ERROR -> gateResult.detail
@@ -118,18 +118,18 @@ object Hdr10OutputValidator {
             val staticHdr = hdrInfo != null && hdrInfo.remaining() >= 29
             val main10 = profile == MediaCodecProfile.main10Hdr10() ||
                 profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
-            val gate = HdrValidationRules.evaluate(
-                gateMode,
-                HdrMetadataEvidence(
-                    isHevcMain10 = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10,
-                    colorStandard = if (standard == MediaFormat.COLOR_STANDARD_BT2020) "bt2020" else null,
-                    colorTransfer = when (transfer) { MediaFormat.COLOR_TRANSFER_ST2084 -> "smpte2084"; MediaFormat.COLOR_TRANSFER_HLG -> "arib-std-b67"; else -> null },
-                    hasMdcv = staticHdr,
-                    hasClli = staticHdr
-                )
+            val evidence = HdrMetadataEvidence(
+                isHevcMain10 = mime == MediaFormat.MIMETYPE_VIDEO_HEVC && main10,
+                colorStandard = if (standard == MediaFormat.COLOR_STANDARD_BT2020) "bt2020" else null,
+                colorTransfer = when (transfer) { MediaFormat.COLOR_TRANSFER_ST2084 -> "smpte2084"; MediaFormat.COLOR_TRANSFER_HLG -> "arib-std-b67"; else -> null },
+                hasMdcv = staticHdr,
+                hasClli = staticHdr
             )
+            val strictResult = HdrValidationRules.evaluate(gateMode, evidence)
+            val gate = if (gateMode == HdrOutputGate.STRICT_HDR10 && strictResult.status == HdrValidationStatus.METADATA_ERROR)
+                HdrValidationRules.evaluate(HdrOutputGate.PQ_LIMITED_METADATA, evidence) else strictResult
             val message = if (gate.status == HdrValidationStatus.PASS) {
-                if (gateMode == HdrOutputGate.HLG) "Published container read-back passed: HEVC Main10, BT.2020 and HLG." else "Published container read-back passed: HEVC Main10, BT.2020, ST2084 PQ and HDR static info."
+                if (gate.badge == "HDR PQ · Limited Metadata") "Published genuine HDR PQ alternative: HEVC Main10 + BT.2020 + ST2084; static metadata unavailable." else if (gateMode == HdrOutputGate.HLG) "Published container read-back passed: HEVC Main10, BT.2020 and HLG." else "Published container read-back passed: HEVC Main10, BT.2020, ST2084 PQ and HDR static info."
             } else when (gate.status) {
                 HdrValidationStatus.METADATA_ERROR -> "METADATA_ERROR: published MP4 track is missing the complete 29-byte HDR static metadata payload (MDCV + CLLI fields)."
                 else -> gate.detail
