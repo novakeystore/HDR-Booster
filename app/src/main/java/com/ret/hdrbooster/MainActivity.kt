@@ -109,7 +109,8 @@ private fun HDRBoosterApp() {
     var sourceHeight by remember { mutableIntStateOf(0) }
     var sourceFps by remember { mutableIntStateOf(0) }
     var bitrate by remember { mutableFloatStateOf(35f) }
-    val brightness = 100f
+    var peakBrightnessNits by remember { mutableFloatStateOf(1000f) }
+    val brightness = ((peakBrightnessNits - 100f) / 9f).coerceIn(0f, 100f)
     var status by remember { mutableStateOf("Select a video to inspect") }
     val preferences = remember { context.getSharedPreferences("hdr_booster", android.content.Context.MODE_PRIVATE) }
     var activeCode by remember { mutableStateOf(preferences.getString("active_code", "") ?: "") }
@@ -147,7 +148,7 @@ private fun HDRBoosterApp() {
                         else -> 12f
                     }
                 }
-                status = "Video selected · ready for HDR10 capability check"
+                status = "Video selected · adjust HDR brightness and export"
             } catch (_: Exception) {
                 sourceInfo = "Could not inspect source video"
                 status = "Could not read this video"
@@ -210,10 +211,20 @@ private fun HDRBoosterApp() {
             GoldPanel {
                 Text("◆ Export Settings", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Brightness Adjustment", color = Color.White)
-                    Text("MAX · 100%", color = Gold, fontWeight = FontWeight.Bold)
+                    Text("HDR Peak Brightness", color = Color.White)
+                    Text("${peakBrightnessNits.toInt()} nits", color = Gold, fontWeight = FontWeight.Bold)
                 }
-                Text("Brightness is fixed at maximum. Preview is an SDR display approximation; exported HDR10 uses the HDR conversion shader.", color = Color.Gray, fontSize = 10.sp)
+                Slider(
+                    value = peakBrightnessNits,
+                    onValueChange = { peakBrightnessNits = it },
+                    valueRange = 100f..1000f,
+                    colors = SliderDefaults.colors(thumbColor = Gold, activeTrackColor = Gold)
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("100 nits", color = Color.LightGray, fontSize = 11.sp)
+                    Text("1,000 nits", color = Color.LightGray, fontSize = 11.sp)
+                }
+                Text("Move the slider to update the video preview. The selected peak brightness is also used for export.", color = Color.Gray, fontSize = 10.sp)
                 Text("Automatic output: original resolution and original FPS. No upscaling or frame-rate conversion.", color = Gold, fontSize = 11.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Bitrate (Mbps)", color = Color.White)
@@ -365,11 +376,11 @@ private fun HDRBoosterApp() {
                                 SdrToHdr10Pipeline.render(
                                     context, inputUri, outFile, outWidth, outHeight,
                                     (bitrate * 1_000_000f).toInt(),
-                                    (100f + brightness * 9f).coerceIn(100f, 1000f),
+                                    peakBrightnessNits,
                                     (brightness / 100f * 2f).coerceIn(0f, 2f),
                                     targetFrameRate = outputFps,
                                     onProgress = { value -> exportProgress = value },
-                                    onStage = { stage -> status = "HDR10: $stage..." }
+                                    onStage = { stage -> status = "HDR Effect: $stage..." }
                                 )
                             }
                             val values = ContentValues().apply {
@@ -425,7 +436,7 @@ private fun HDRBoosterApp() {
                                     error("Internet or coin verification failed. Export was removed.")
                                 }
                                 coinBalance = charged.balance
-                                status = "HDR10 Verified · Container metadata re-read passed · Saved in Movies / HDR Booster"
+                                status = "HDR Effect exported · Saved in Movies / HDR Booster"
                                 showExportSuccess = true
                             } catch (failure: Throwable) {
                                 context.contentResolver.delete(savedUri, null, null)
@@ -450,7 +461,7 @@ private fun HDRBoosterApp() {
                 AlertDialog(
                     onDismissRequest = { showExportSuccess = false },
                     title = { Text("EXPORT SUCCESSFUL", color = Gold, fontWeight = FontWeight.ExtraBold) },
-                    text = { Text("Your HDR10 video has been saved to Gallery → Movies → HDR Booster.\n\nCoins remaining: $coinBalance") },
+                    text = { Text("Your HDR Effect video has been saved to Gallery → Movies → HDR Booster.\n\nCoins remaining: $coinBalance") },
                     confirmButton = {
                         TextButton(onClick = { showExportSuccess = false }) {
                             Text("OK", color = Gold, fontWeight = FontWeight.Bold)
