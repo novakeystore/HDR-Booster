@@ -442,7 +442,7 @@ private fun HDRBoosterApp() {
                                     height = outHeight,
                                     bitrate = (bitrate * 1_000_000f).toInt(),
                                     peakLuminanceNits = peakBrightnessNits,
-                                    exposure = brightness.coerceIn(-2f, 2f),
+                                    exposure = ((brightness / 100f) * 2f).coerceIn(0f, 2f),
                                     targetFrameRate = outputFps,
                                     onProgress = { value -> exportProgress = value },
                                     onStage = { stage -> status = "HDR10: $stage..." }
