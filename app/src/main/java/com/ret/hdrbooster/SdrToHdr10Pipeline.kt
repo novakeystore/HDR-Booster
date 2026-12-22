@@ -39,6 +39,25 @@ object SdrToHdr10Pipeline {
             }
         }
         require(output.parentFile?.exists() == true) { "Output directory does not exist" }
+        require(width >= 2 && height >= 2 && width % 2 == 0 && height % 2 == 0) {
+            "Output dimensions must be positive even numbers"
+        }
+        require(bitrate >= 1_000_000) { "HDR10 bitrate is too low" }
+        require(targetFrameRate in 1..120) { "Unsupported target frame rate" }
+        require(peakLuminanceNits in 100f..1000f) { "HDR peak brightness must be between 100 and 1000 nits" }
+        require(exposure in -2f..2f) { "HDR exposure is outside the supported range" }
+        runStage("Source video color inspection") {
+            val source = SourceVideoAnalyzer.inspect(context, input)
+                ?: error("Could not inspect the selected source video")
+            check(source.width > 0 && source.height > 0) { "Source video dimensions are invalid" }
+            check(
+                source.colorTransfer != android.media.MediaFormat.COLOR_TRANSFER_ST2084 &&
+                source.colorTransfer != android.media.MediaFormat.COLOR_TRANSFER_HLG &&
+                !source.sourceType.contains("Dolby Vision", ignoreCase = true)
+            ) {
+                "This source is already HDR / Dolby Vision. SDR-to-HDR10 conversion was stopped to avoid damaging its colors."
+            }
+        }
         runStage("Device HDR preflight") {
             check(HdrRenderPreflight.inspect().supported) {
                 "This device does not expose the required 10-bit BT.2020 PQ EGL path"
