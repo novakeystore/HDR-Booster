@@ -23,7 +23,7 @@ object Hdr10EncoderFactory {
         require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
         require(bitrate > 0 && frameRate > 0)
         check(Build.VERSION.SDK_INT >= 29) { "HDR10 surface encoding requires Android 10 or later" }
-        val codecInfo = MediaCodecListCompat.findHdr10Encoder()
+        val codecInfo = MediaCodecListCompat.findHdr10Encoder(width, height, frameRate)
             ?: throw IllegalStateException(Hdr10CapabilityProbe.findEncoder().explanation)
         val profiles = codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).profileLevels.map { it.profile }.toSet()
         val profile = when {
@@ -69,7 +69,7 @@ object Hdr10EncoderFactory {
 }
 
 private object MediaCodecListCompat {
-    fun findHdr10Encoder(): MediaCodecInfo? {
+    fun findHdr10Encoder(width: Int, height: Int, frameRate: Int): MediaCodecInfo? {
         val codecs = android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).codecInfos
         return codecs.mapNotNull { info ->
             if (!info.isEncoder || !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, true) }) return@mapNotNull null
@@ -78,7 +78,10 @@ private object MediaCodecListCompat {
                 val profiles = caps.profileLevels.map { it.profile }.toSet()
                 val main10 = profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) || profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10)
                 val surface = caps.colorFormats.contains(MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                if (!main10 || !surface) null else {
+                val sizeAndRate = try {
+                    caps.videoCapabilities.areSizeAndRateSupported(width, height, frameRate.toDouble())
+                } catch (_: Exception) { false }
+                if (!main10 || !surface || !sizeAndRate) null else {
                     // Strict HDR10 policy: reject software encoders entirely.
                     val hardware = Build.VERSION.SDK_INT >= 29 && try { info.isHardwareAccelerated } catch (_: Exception) { false }
                     if (!hardware) null else info to true
