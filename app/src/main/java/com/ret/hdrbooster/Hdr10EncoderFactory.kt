@@ -67,8 +67,9 @@ object Hdr10EncoderFactory {
                 setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, hdrStaticInfo)
             }
         }
-        val codec = MediaCodec.createByCodecName(codecInfo.name)
+        var codec: MediaCodec? = null
         try {
+            codec = MediaCodec.createByCodecName(codecInfo.name)
             // Pass a fresh, rewound CTA-861.3 Type 0 metadata buffer to MediaCodec.
             val configureHdrInfo = format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate()
             if (includeStaticMetadata) {
@@ -78,14 +79,15 @@ object Hdr10EncoderFactory {
             }
             android.util.Log.i("HDR10_CONFIG", "codec=${codecInfo.name} staticInfoBytes=${configureHdrInfo?.remaining() ?: 0}")
 
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val inputSurface = codec.createInputSurface()
-            codec.start()
+            val activeCodec = codec ?: error("Encoder creation failed")
+            activeCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            val inputSurface = activeCodec.createInputSurface()
+            activeCodec.start()
             android.util.Log.i("HDR10_CONFIG", "codec started; outputFormat static-info is checked on INFO_OUTPUT_FORMAT_CHANGED")
-            return Hdr10EncoderSession(codec, format, inputSurface)
+            return Hdr10EncoderSession(activeCodec, format, inputSurface)
         } catch (error: Throwable) {
             failures += error
-            try { codec.release() } catch (_: Exception) { }
+            try { codec?.release() } catch (_: Exception) { }
         }
         }
         val failure = IllegalStateException("All hardware HEVC Main10 encoders rejected this HDR configuration")
