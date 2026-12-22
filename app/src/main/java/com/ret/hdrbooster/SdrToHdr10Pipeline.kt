@@ -83,18 +83,45 @@ object SdrToHdr10Pipeline {
         val outputHeight = outputSize.second
         lateinit var encoder: Hdr10EncoderSession
         var configuredWithStaticMetadata = true
-        runStage("HEVC Main10 encoder setup") {
-            encoder = try {
-                Hdr10EncoderFactory.create(outputWidth, outputHeight, bitrate, targetFrameRate, includeStaticMetadata = true)
-            } catch (strictError: Throwable) {
-                configuredWithStaticMetadata = false
+        var selectedMetadataProfile: AutoHdrCompatibility.MetadataProfile? = null
+        runStage("Automatic HDR metadata and encoder profile selection") {
+            val profiles = compatibility.loadProfiles()
+            val failures = mutableListOf<Throwable>()
+            var selected: Hdr10EncoderSession? = null
+            for (candidate in profiles) {
                 try {
-                    Hdr10EncoderFactory.create(outputWidth, outputHeight, bitrate, targetFrameRate, includeStaticMetadata = false)
+                    onStage("Trying HDR profile: ${candidate.id}")
+                    selected = Hdr10EncoderFactory.create(
+                        outputWidth, outputHeight, bitrate, targetFrameRate,
+                        includeStaticMetadata = true,
+                        metadataProfile = candidate
+                    )
+                    selectedMetadataProfile = candidate
+                    break
+                } catch (error: Throwable) {
+                    failures += error
+                    android.util.Log.w("HDR_COMPAT", "HDR profile rejected: ${candidate.id}", error)
+                }
+            }
+            if (selected == null) {
+                configuredWithStaticMetadata = false
+                onStage("Trying genuine HDR PQ without static metadata")
+                try {
+                    selected = Hdr10EncoderFactory.create(
+                        outputWidth, outputHeight, bitrate, targetFrameRate,
+                        includeStaticMetadata = false
+                    )
                 } catch (fallbackError: Throwable) {
-                    fallbackError.addSuppressed(strictError)
+                    failures.forEach { fallbackError.addSuppressed(it) }
                     throw fallbackError
                 }
             }
+            encoder = selected
+                ?: error("No compatible genuine HDR encoder configuration could be created")
+            android.util.Log.i(
+                "HDR_COMPAT",
+                "selectedProfile=${selectedMetadataProfile?.id ?: "pq-limited-metadata"} codec=${encoder.codec.name}"
+            )
         }
         if (!configuredWithStaticMetadata) onStage("Using genuine PQ HDR fallback without static metadata")
         val quirkLookup = DeviceMetadataQuirkStore(context).lookup()
