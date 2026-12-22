@@ -75,9 +75,21 @@ object SdrToHdr10Pipeline {
         val outputWidth = outputSize.first
         val outputHeight = outputSize.second
         lateinit var encoder: Hdr10EncoderSession
+        var configuredWithStaticMetadata = true
         runStage("HEVC Main10 encoder setup") {
-            encoder = Hdr10EncoderFactory.create(outputWidth, outputHeight, bitrate, targetFrameRate)
+            encoder = try {
+                Hdr10EncoderFactory.create(outputWidth, outputHeight, bitrate, targetFrameRate, includeStaticMetadata = true)
+            } catch (strictError: Throwable) {
+                configuredWithStaticMetadata = false
+                try {
+                    Hdr10EncoderFactory.create(outputWidth, outputHeight, bitrate, targetFrameRate, includeStaticMetadata = false)
+                } catch (fallbackError: Throwable) {
+                    fallbackError.addSuppressed(strictError)
+                    throw fallbackError
+                }
+            }
         }
+        if (!configuredWithStaticMetadata) onStage("Using genuine PQ HDR fallback without static metadata")
         val quirkLookup = DeviceMetadataQuirkStore(context).lookup()
         onStage("Device HDR10 encoder capability confirmed")
         var renderer: HdrEglSurfaceRenderer? = null
