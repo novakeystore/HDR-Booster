@@ -111,17 +111,47 @@ private object MediaCodecListCompat {
     }
 }
 
-private object Hdr10StaticMetadata {
+/**
+ * Conservative CTA-861.3 Type 0 fallback preset. These values describe the
+ * configured target mastering environment; MaxCLL/MaxFALL are preset hints,
+ * not measurements of the individual output. Prefer encoder/source-derived
+ * metadata whenever the platform supplies verified values.
+ *
+ * The payload is platform-neutral: MTK and Qualcomm receive the same standards
+ * payload. Device-specific compatibility belongs in MediaCodec negotiation,
+ * not in changing the meaning of HDR metadata.
+ */
+internal object Hdr10StaticMetadata {
+    private const val PAYLOAD_BYTES = 29
+    private const val MAX_MASTERING_LUMINANCE_0_0001_NITS = 10_000_000 // 1000 nits
+    private const val MIN_MASTERING_LUMINANCE_0_0001_NITS = 50        // 0.005 nits
+    private const val PRESET_MAX_CLL_NITS = 1000
+    private const val PRESET_MAX_FALL_NITS = 400
+
     fun create(): java.nio.ByteBuffer {
-        val buffer = java.nio.ByteBuffer.allocate(29).order(java.nio.ByteOrder.BIG_ENDIAN)
-        buffer.put(0)
+        require(PRESET_MAX_CLL_NITS in 1..0xFFFF)
+        require(PRESET_MAX_FALL_NITS in 1..PRESET_MAX_CLL_NITS)
+        require(MAX_MASTERING_LUMINANCE_0_0001_NITS > MIN_MASTERING_LUMINANCE_0_0001_NITS)
+
+        val buffer = java.nio.ByteBuffer.allocate(PAYLOAD_BYTES)
+            .order(java.nio.ByteOrder.BIG_ENDIAN)
+        buffer.put(0) // CTA-861.3 static metadata descriptor ID 0
         fun xy(x: Double, y: Double) {
+            require(x in 0.0..1.0 && y in 0.0..1.0)
             buffer.putShort((x * 50000.0).toInt().toShort())
             buffer.putShort((y * 50000.0).toInt().toShort())
         }
-        xy(0.708, 0.292); xy(0.170, 0.797); xy(0.131, 0.046); xy(0.3127, 0.3290)
-        buffer.putInt(10_000_000); buffer.putInt(50); buffer.putShort(1000); buffer.putShort(400)
+        // Rec.2020 primaries and D65 white point.
+        xy(0.708, 0.292)
+        xy(0.170, 0.797)
+        xy(0.131, 0.046)
+        xy(0.3127, 0.3290)
+        buffer.putInt(MAX_MASTERING_LUMINANCE_0_0001_NITS)
+        buffer.putInt(MIN_MASTERING_LUMINANCE_0_0001_NITS)
+        buffer.putShort(PRESET_MAX_CLL_NITS.toShort())
+        buffer.putShort(PRESET_MAX_FALL_NITS.toShort())
         buffer.flip()
+        check(buffer.remaining() == PAYLOAD_BYTES) { "Invalid CTA-861.3 static metadata payload size" }
         return buffer
     }
 }
