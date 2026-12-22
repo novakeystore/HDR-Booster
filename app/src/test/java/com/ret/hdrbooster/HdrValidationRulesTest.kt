@@ -29,6 +29,12 @@ class HdrValidationRulesTest {
         assertEquals("HLG", result.badge)
     }
 
+    @Test fun metadataStrippedMp4PassesLimitedMetadataHdrOnly() {
+        val result = HdrValidationRules.evaluate(HdrOutputGate.PQ_LIMITED_METADATA, metadataStrippedMp4)
+        assertEquals(HdrValidationStatus.PASS, result.status)
+        assertEquals("HDR PQ · Limited Metadata", result.badge)
+    }
+
     @Test fun metadataStrippedMp4AlwaysFailsStrictHdr10AsMetadataError() {
         repeat(100) {
             val result = HdrValidationRules.evaluate(HdrOutputGate.STRICT_HDR10, metadataStrippedMp4)
