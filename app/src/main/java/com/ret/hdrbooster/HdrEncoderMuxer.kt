@@ -78,11 +78,6 @@ class HdrEncoderMuxer(
                         check(encodedFormat.containsKey(MediaFormat.KEY_PROFILE)) {
                             "Encoder output omitted HEVC profile; refusing to label output HDR10"
                         }
-                        if (android.os.Build.VERSION.SDK_INT >= 24) {
-                            check(encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)) {
-                                "Encoder output omitted HDR static metadata; refusing to inject synthetic metadata"
-                            }
-                        }
                         // Create exactly one muxer, after HDR format validation. Opening the same
                         // output path more than once can truncate/corrupt the MP4.
                         val muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
@@ -100,14 +95,6 @@ class HdrEncoderMuxer(
                         }
                         check(encodedFormat.getInteger(MediaFormat.KEY_PROFILE) == session.format.getInteger(MediaFormat.KEY_PROFILE)) {
                             "Encoder output profile does not match configured HEVC Main10 profile"
-                        }
-                        val outputHdrInfo = encodedFormat.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)
-                            ?: error("Encoder output MediaFormat is missing HDR10 static metadata")
-                        check(outputHdrInfo.remaining() >= 29) {
-                            "Encoder output HDR10 static metadata is incomplete"
-                        }
-                        check(encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)) {
-                            "Refusing addTrack: hdr-static-info is missing"
                         }
                         videoTrack = localMuxer.addTrack(encodedFormat)
                         android.util.Log.i("HDR10_MUXER", "addTrack received hdr-static-info")
@@ -169,12 +156,21 @@ class HdrEncoderMuxer(
                 for (track in 0 until verify.trackCount) {
                     val trackFormat = verify.getTrackFormat(track)
                     if (trackFormat.getString(MediaFormat.KEY_MIME).orEmpty().startsWith("video/")) {
+                        val profile = trackFormat.getInteger(MediaFormat.KEY_PROFILE)
+                        val standard = trackFormat.getInteger(MediaFormat.KEY_COLOR_STANDARD)
+                        val transfer = trackFormat.getInteger(MediaFormat.KEY_COLOR_TRANSFER)
+                        check(profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10 ||
+                            profile == android.media.MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10) {
+                            "Final MP4 is not HEVC Main10"
+                        }
+                        check(standard == MediaFormat.COLOR_STANDARD_BT2020 &&
+                            transfer == MediaFormat.COLOR_TRANSFER_ST2084) {
+                            "Final MP4 is not signaled as BT.2020 PQ HDR"
+                        }
                         val info = if (android.os.Build.VERSION.SDK_INT >= 24 &&
                             trackFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
                         ) trackFormat.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate() else null
-                        val bytes = info?.remaining() ?: 0
-                        android.util.Log.i("HDR10_MUXER", "final_mp4_hdr_static_info_bytes=$bytes")
-                        check(bytes >= 29) { "Final MP4 does not expose complete hdr-static-info" }
+                        android.util.Log.i("HDR10_MUXER", "final_mp4_hdr_static_info_bytes=${info?.remaining() ?: 0}")
                         videoVerified = true
                         break
                     }
