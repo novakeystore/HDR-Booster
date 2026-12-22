@@ -30,7 +30,7 @@ object Hdr10EncoderFactory {
             val candidateWidth = ((width * scale).toInt() / 2) * 2
             val candidateHeight = ((height * scale).toInt() / 2) * 2
             if (candidateWidth < 2 || candidateHeight < 2) continue
-            if (MediaCodecListCompat.findHdr10Encoder(candidateWidth, candidateHeight, frameRate) != null) {
+            if (MediaCodecListCompat.findHdr10Encoders(candidateWidth, candidateHeight, frameRate).isNotEmpty()) {
                 return candidateWidth to candidateHeight
             }
         }
@@ -41,13 +41,15 @@ object Hdr10EncoderFactory {
         require(width > 0 && height > 0 && width % 2 == 0 && height % 2 == 0)
         require(bitrate > 0 && frameRate > 0)
         check(Build.VERSION.SDK_INT >= 29) { "HDR10 surface encoding requires Android 10 or later" }
-        val codecInfo = MediaCodecListCompat.findHdr10Encoder(width, height, frameRate)
-            ?: throw IllegalStateException(Hdr10CapabilityProbe.findEncoder().explanation)
+        val codecCandidates = MediaCodecListCompat.findHdr10Encoders(width, height, frameRate)
+        if (codecCandidates.isEmpty()) throw IllegalStateException(Hdr10CapabilityProbe.findEncoder().explanation)
+        val failures = mutableListOf<Throwable>()
+        for (codecInfo in codecCandidates) {
         val profiles = codecInfo.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_HEVC).profileLevels.map { it.profile }.toSet()
         val profile = when {
             profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10) -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10HDR10
             profiles.contains(MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10) -> MediaCodecInfo.CodecProfileLevel.HEVCProfileMain10
-            else -> throw IllegalStateException("Selected encoder does not advertise HEVC Main10")
+            else -> continue
         }
         val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
@@ -82,14 +84,18 @@ object Hdr10EncoderFactory {
             android.util.Log.i("HDR10_CONFIG", "codec started; outputFormat static-info is checked on INFO_OUTPUT_FORMAT_CHANGED")
             return Hdr10EncoderSession(codec, format, inputSurface)
         } catch (error: Throwable) {
+            failures += error
             try { codec.release() } catch (_: Exception) { }
-            throw error
         }
+        }
+        val failure = IllegalStateException("All hardware HEVC Main10 encoders rejected this HDR configuration")
+        failures.forEach { failure.addSuppressed(it) }
+        throw failure
     }
 }
 
 private object MediaCodecListCompat {
-    fun findHdr10Encoder(width: Int, height: Int, frameRate: Int): MediaCodecInfo? {
+    fun findHdr10Encoders(width: Int, height: Int, frameRate: Int): List<MediaCodecInfo> {
         val codecs = android.media.MediaCodecList(android.media.MediaCodecList.ALL_CODECS).codecInfos
         return codecs.mapNotNull { info ->
             if (!info.isEncoder || !info.supportedTypes.any { it.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, true) }) return@mapNotNull null
@@ -107,7 +113,7 @@ private object MediaCodecListCompat {
                     if (!hardware) null else info to true
                 }
             } catch (_: Exception) { null }
-        }.sortedByDescending { it.second }.firstOrNull()?.first
+        }.sortedByDescending { it.second }.map { it.first }
     }
 }
 
