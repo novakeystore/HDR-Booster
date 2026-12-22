@@ -1,6 +1,6 @@
 package com.ret.hdrbooster
 
-enum class HdrOutputGate { STRICT_HDR10, HLG, SDR_BOOSTED }
+enum class HdrOutputGate { STRICT_HDR10, PQ_LIMITED_METADATA, HLG, SDR_BOOSTED }
 enum class HdrValidationStatus { PASS, METADATA_ERROR, COLOR_ERROR, PROFILE_ERROR }
 
 data class HdrMetadataEvidence(
@@ -29,6 +29,12 @@ object HdrValidationRules {
                 !evidence.hasMdcv || !evidence.hasClli ->
                     HdrGateResult(HdrValidationStatus.METADATA_ERROR, "SDR-Boosted", "HDR10 requires both mdcv and clli metadata")
                 else -> HdrGateResult(HdrValidationStatus.PASS, "HDR10 (PQ)", "Strict HDR10 metadata checks passed")
+            }
+            HdrOutputGate.PQ_LIMITED_METADATA -> when {
+                !evidence.isHevcMain10 -> HdrGateResult(HdrValidationStatus.PROFILE_ERROR, "HDR-ERROR", "HEVC Main10 profile missing")
+                !bt2020 || !evidence.colorTransfer.equals("smpte2084", ignoreCase = true) ->
+                    HdrGateResult(HdrValidationStatus.COLOR_ERROR, "HDR-ERROR", "PQ HDR requires bt2020 + smpte2084")
+                else -> HdrGateResult(HdrValidationStatus.PASS, "HDR PQ · Limited Metadata", "Genuine HEVC Main10 + BT.2020 + ST2084 PQ passed; static HDR metadata is unavailable")
             }
             HdrOutputGate.HLG -> if (evidence.isHevcMain10 && bt2020 &&
                 evidence.colorTransfer.equals("arib-std-b67", ignoreCase = true)
