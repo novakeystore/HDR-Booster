@@ -58,7 +58,14 @@ object SdrToHdr10Pipeline {
                 "This source is already HDR / Dolby Vision. SDR-to-HDR10 conversion was stopped to avoid damaging its colors."
             }
         }
+        lateinit var compatibility: AutoHdrCompatibility
+        lateinit var deviceReport: AutoHdrCompatibility.CompatibilityReport
         runStage("Device HDR preflight") {
+            compatibility = AutoHdrCompatibility(context)
+            deviceReport = compatibility.inspectDevice()
+            check(deviceReport.hevcMain10HardwareEncoders.isNotEmpty()) {
+                "No hardware HEVC Main10 surface encoder was found on this device"
+            }
             check(HdrRenderPreflight.inspect().supported) {
                 "This device does not expose the required 10-bit BT.2020 PQ EGL path"
             }
@@ -118,6 +125,12 @@ object SdrToHdr10Pipeline {
                 validation = Hdr10OutputValidator.inspect(output)
                 check(validation.valid) { validation.message }
                 check(output.length() > 0L) { "HDR10 output file is empty" }
+            }
+            // Persist only an encoder that produced an output which passed the
+            // final file validation. Device fingerprint changes after an OTA.
+            try { compatibility.rememberVerifiedEncoder(encoder.codec.name) }
+            catch (error: Exception) {
+                android.util.Log.w("HDR_COMPAT", "Could not persist verified encoder choice", error)
             }
             onStage(if (validation.hasStaticHdrMetadata) "HDR10 validation passed" else "Genuine HDR PQ fallback passed · limited metadata")
             return Hdr10PipelineResult(output, decoded.decodedFrames, decoded.durationUs, validation)
