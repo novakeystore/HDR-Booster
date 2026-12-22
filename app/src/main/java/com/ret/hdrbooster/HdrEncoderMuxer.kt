@@ -46,9 +46,13 @@ class HdrEncoderMuxer(
             android.util.Log.i("HDR_DEVICE_QUIRK", "muxer_fallback_requested=$needsMetadataInject")
             extractor.setDataSource(context, sourceUri, null)
             val audioSourceTracks = mutableListOf<Int>()
+            var sourceRotation = 0
             for (index in 0 until extractor.trackCount) {
                 val format = extractor.getTrackFormat(index)
                 val mime = format.getString(MediaFormat.KEY_MIME).orEmpty()
+                if (mime.startsWith("video/") && format.containsKey(MediaFormat.KEY_ROTATION)) {
+                    sourceRotation = format.getInteger(MediaFormat.KEY_ROTATION)
+                }
                 if (mime.startsWith("audio/")) {
                     extractor.selectTrack(index)
                     audioSourceTracks += index
@@ -63,54 +67,28 @@ class HdrEncoderMuxer(
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         check(localMuxer == null) { "Encoder output format changed more than once" }
                         localMuxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-                        // Cached quirk selects the metadata restoration path; first-run exports also
-                        // restore configured metadata when the encoder omits it.
-                        if (needsMetadataInject) {
-                            android.util.Log.i("HDR_DEVICE_QUIRK", "cache_hit=true path=metadata_restore_before_mux")
-                        } else {
-                            android.util.Log.i("HDR_DEVICE_QUIRK", "cache_hit=false path=normal_mux_with_metadata_restore_check")
-                        }
-                        // Some encoders omit HDR keys from the output format even when
-                        // they were supplied during configure(). Restore the requested
-                        // HDR10 signalling before the MP4 track is created.
+                        // Never synthesize HDR signaling in the muxer. The encoder's
+                        // actual output format must carry its own HDR10 declarations.
                         val encodedFormat = session.codec.outputFormat
-                        val rawOutputHasHdrStaticInfo = android.os.Build.VERSION.SDK_INT >= 24 &&
-                            encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)
-                        android.util.Log.i(
-                            "HDR10_CONFIG",
-                            "encoder_output_format_has_hdr_static_info=$rawOutputHasHdrStaticInfo codec=${session.codec.name}"
-                        )
-                        if (!encodedFormat.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
-                            encodedFormat.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT2020)
+                        check(encodedFormat.containsKey(MediaFormat.KEY_COLOR_STANDARD)) {
+                            "Encoder output omitted BT.2020 color standard; refusing to label output HDR10"
                         }
-                        if (!encodedFormat.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
-                            encodedFormat.setInteger(MediaFormat.KEY_COLOR_TRANSFER, MediaFormat.COLOR_TRANSFER_ST2084)
+                        check(encodedFormat.containsKey(MediaFormat.KEY_COLOR_TRANSFER)) {
+                            "Encoder output omitted ST2084 PQ transfer; refusing to label output HDR10"
                         }
-                        if (!encodedFormat.containsKey(MediaFormat.KEY_COLOR_RANGE)) {
-                            encodedFormat.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED)
-                        }
-                        if (!encodedFormat.containsKey(MediaFormat.KEY_PROFILE)) {
-                            encodedFormat.setInteger(
-                                MediaFormat.KEY_PROFILE,
-                                session.format.getInteger(MediaFormat.KEY_PROFILE)
-                            )
+                        check(encodedFormat.containsKey(MediaFormat.KEY_PROFILE)) {
+                            "Encoder output omitted HEVC profile; refusing to label output HDR10"
                         }
                         if (android.os.Build.VERSION.SDK_INT >= 24) {
-                            val currentInfo = if (encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO))
-                                encodedFormat.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.duplicate()
-                            else null
-                            val currentBytes = currentInfo?.remaining() ?: 0
-                            if (currentBytes < 29) {
-                                val requestedInfo = session.format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)
-                                    ?: error("HDR10 static metadata was not configured on the encoder")
-                                val metadataCopy = requestedInfo.duplicate()
-                                metadataCopy.position(0)
-                                check(metadataCopy.remaining() == 29) {
-                                    "CTA-861.3 Type 0 HDR static info must be exactly 29 bytes"
-                                }
-                                encodedFormat.setByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO, metadataCopy)
-                                android.util.Log.i("HDR10_MUXER", "restored hdr-static-info bytes=29 before addTrack")
+                            check(encodedFormat.containsKey(MediaFormat.KEY_HDR_STATIC_INFO)) {
+                                "Encoder output omitted HDR static metadata; refusing to inject synthetic metadata"
                             }
+                        }
+                        if (sourceRotation in setOf(90, 180, 270)) {
+                            localMuxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                            localMuxer.setOrientationHint(sourceRotation)
+                        } else {
+                            localMuxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                         }
                         // Verify the final encoder output MediaFormat before adding the MP4 track.
                         // CTA-861.3 HDR static metadata contains mastering display and MaxCLL/MaxFALL data.
