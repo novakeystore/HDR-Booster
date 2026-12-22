@@ -345,7 +345,8 @@ private fun HDRBoosterApp() {
                                 codeMessage = "Enter your next Active Code"
                                 preferences.edit().remove("active_code").apply()
                             },
-                            modifier = Modifier.fillMaxWidth().pressFeel(),
+                            modifier = Modifier.fillMaxWidth().pressFeel(buttonInteractions),
+                            interactionSource = buttonInteractions,
                             border = BorderStroke(1.dp, Gold),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = Gold)
                         ) { Text("CHANGE CODE", fontWeight = FontWeight.Bold) }
@@ -356,7 +357,8 @@ private fun HDRBoosterApp() {
                             val intent = Intent(Intent.ACTION_VIEW, AndroidUri.parse("https://t.me/qualityvdatPP"))
                             context.startActivity(intent)
                         },
-                        modifier = Modifier.fillMaxWidth(0.78f).height(48.dp).pressFeel(),
+                        modifier = Modifier.fillMaxWidth(0.78f).height(48.dp).pressFeel(buttonInteractions),
+                        interactionSource = buttonInteractions,
                         colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
                         shape = RoundedCornerShape(12.dp),
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
@@ -487,7 +489,8 @@ private fun HDRBoosterApp() {
                     }
                 }
             }, enabled = video != null && !exporting && deviceSupported && coinBalance > 0 && activeCode.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(58.dp).pressFeel(),
+                modifier = Modifier.fillMaxWidth().height(58.dp).pressFeel(buttonInteractions),
+                interactionSource = buttonInteractions,
                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black, disabledContainerColor = Color(0xFF4B3A1B), disabledContentColor = Gold),
                 shape = RoundedCornerShape(18.dp)) {
                 Text(if (exporting) "MAKING HDR " + (exportProgress * 100).toInt() + "%" else if (coinBalance < 0) "ACTIVATE CODE TO EXPORT" else if (coinBalance == 0) "0 COIN · CHANGE CODE" else "MAKE HDR · 1 COIN", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
@@ -499,7 +502,7 @@ private fun HDRBoosterApp() {
                     title = { Text("EXPORT SUCCESSFUL", color = Gold, fontWeight = FontWeight.ExtraBold) },
                     text = { Text("Your HDR Effect video has been saved to Gallery → Movies → Make HDR.\n\nCoins remaining: $coinBalance") },
                     confirmButton = {
-                        TextButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExportSuccess = false }, modifier = Modifier.pressFeel()) {
+                        TextButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove); showExportSuccess = false }, modifier = Modifier.pressFeel(buttonInteractions), interactionSource = buttonInteractions) {
                             Text("OK", color = Gold, fontWeight = FontWeight.Bold)
                         }
                     },
